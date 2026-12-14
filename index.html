@@ -266,7 +266,8 @@ var QUESTIONS = [
     opt("up_to_2","Up to 2hrs"),
     opt("up_to_3","Up to 3hrs"),
     opt("shy_4","Just shy of 4hrs"),
-    opt("longest","Longest delay…",[inp("duration","Longest delay (duration)","2.5hrs")])
+    opt("longest","Longest delay…",[inp("duration","Longest delay (duration)","2.5hrs")]),
+    opt("custom_length","Custom length…",[inp("text","Length of delays (your words)","up to 2.5hrs")])
   ]},
   /* 4) TOC — the delays are TOC delays, so it lives here; stored in answer.toc */
   toc:{ title:"4 · TOC", options:[
@@ -504,7 +505,7 @@ var CAPPED_QUESTION = { id:"capped", title:"CAPPED", type:"multi",
 var REQUIRED_INPUTS = {
   "flow:good_initially:time":1, "flow:from_time:time":1,
   "flow:between:from":1, "flow:between:to":1,
-  "flow:clearing:clearing_time":1, "flow:longest:duration":1,
+  "flow:clearing:clearing_time":1, "flow:longest:duration":1, "flow:custom_length:text":1,
   "answ:matrix_spike:matrix":1,
   "answ:matrix_adj:from_time":1, "answ:matrix_adj:to_time":1,
   "flow:toc_pct:pct":1, "flow:longest_toc:duration":1,
@@ -540,8 +541,9 @@ var CONFLICTS = {
     ["toc_100","improving"],["toc_100","strong"],["strong","first_breach"],["strong","longest_toc"]],
   /* Q1 duration: one at a time */
   flow_modifiers: [["under_1hr","up_to_2"],["under_1hr","up_to_3"],["under_1hr","shy_4"],
-    ["under_1hr","longest"],["up_to_2","up_to_3"],["up_to_2","shy_4"],["up_to_2","longest"],
-    ["up_to_3","shy_4"],["up_to_3","longest"],["shy_4","longest"]],
+    ["under_1hr","longest"],["under_1hr","custom_length"],["up_to_2","up_to_3"],["up_to_2","shy_4"],["up_to_2","longest"],
+    ["up_to_2","custom_length"],["up_to_3","shy_4"],["up_to_3","longest"],["up_to_3","custom_length"],
+    ["shy_4","longest"],["shy_4","custom_length"],["longest","custom_length"]],
   ssu: [["strong_use","under_used"],["swing","under_used"],
     ["consistent_use","strong_use"],["consistent_use","under_used"],
     ["consistent_use","sitting"],["consistent_use","swing"],
@@ -596,7 +598,7 @@ function migrateFlowAnswer(siteStateObj){
   var SEVERITY = ["consistent","minimal","short","moderate","lengthy","significant","extensive"];
   var PATTERNS = ["whole","most","start","end","from_time","between","scattered",
                   "clearing","resolved","good_initially"];
-  var DURATIONS = ["under_1hr","up_to_2","up_to_3","shy_4","longest"];
+  var DURATIONS = ["under_1hr","up_to_2","up_to_3","shy_4","longest","custom_length"];
   function addPattern(id){ if(a.values.indexOf(id)<0) a.values.push(id); }
 
   /* old severity-list values that were really a pattern */
@@ -1031,6 +1033,17 @@ function flowSentence(site){
     if(m==="shy_4") duration = "just shy of 4hrs at times";
     if(m==="longest" && trim(iv(flow,"longest","duration")))
       duration = "longest delay " + trim(iv(flow,"longest","duration"));
+    if(m==="custom_length" && trim(iv(flow,"custom_length","text"))){
+      /* Jordan's own words, tidied to sit after the comma: strip a trailing
+         full stop, lower-case a leading capital (not an acronym), and add
+         "at times" unless he already ended with a qualifier */
+      var custom = trim(iv(flow,"custom_length","text"))
+        .replace(/\s+/g," ").replace(/[.,;]+$/,"").trim();
+      if(custom && /^[A-Z][a-z]/.test(custom))
+        custom = custom.charAt(0).toLowerCase() + custom.slice(1);
+      var hasQualifier = /\b(at times|at peak( times)?|at worst|at its worst|at busiest|throughout( the shift)?|for most of the shift|most of the shift|on and off)$/i.test(custom);
+      duration = custom + (hasQualifier ? "" : " at times");
+    }
   });
 
   /* status, after drivers so it reads "…, driven by …, now resolved" */
