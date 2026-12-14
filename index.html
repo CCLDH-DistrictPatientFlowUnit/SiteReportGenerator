@@ -407,8 +407,18 @@ var QUESTIONS = [
      the tapped chip. CAPPED lives in its own section underneath (below). */
   options:[
     opt("unchanged","Unchanged at…",[inp("count","SURGE beds","27")]),
-    opt("increased","Increased to…",[inp("to","Increased to","31"),inp("from","From (optional)","14"),inp("time","By (time, optional)","21:00")]),
-    opt("reduced","Reduced to…",[inp("to","Reduced to","15"),inp("from","From (optional)","23")]),
+    opt("increased","Increased to…",[inp("from","From (optional)","12"),inp("to","Increased to","16"),
+      inp("where","Where — ward / area (optional)","MAU / SSU"),inp("when_time","From (time)","22:00")],
+      {key:"when",label:"When (optional)",options:[
+        {id:"overnight",label:"Overnight"},
+        {id:"evening",label:"This evening"},
+        {id:"from_time",label:"From time…"}]}),
+    opt("reduced","Reduced to…",[inp("from","From (optional)","16"),inp("to","Reduced to","12"),
+      inp("where","Where — ward / area (optional)","MAU / SSU"),inp("when_time","From (time)","22:00")],
+      {key:"when",label:"When (optional)",options:[
+        {id:"overnight",label:"Overnight"},
+        {id:"evening",label:"This evening"},
+        {id:"from_time",label:"From time…"}]}),
     opt("flexed","Flexed ward…",[inp("ward","Ward","J5S"),inp("from","From","12"),inp("to","To","16")]),
     opt("ward_opened","Opened ward…",[inp("ward","Ward / lounge","D/L"),inp("time","From (time, optional)","20:00")],
       {key:"gtgs",label:"",options:[{id:"tomorrow",label:"GTGS for tomorrow"}]}),
@@ -855,6 +865,19 @@ function migrateSurgeCapped(siteStateObj){
   a.values = finalPicks;
 }
 
+/* Increased/Reduced gained optional Where + When (Overnight / This evening /
+   From time). Saved picks keep their numbers; a saved Increased "by [time]"
+   moves to the new time box with its "by" wording kept. */
+function migrateSurgeWhereWhen(siteStateObj){
+  var a = siteStateObj.answers && siteStateObj.answers.surge;
+  if(!a || !a.inputs) return;
+  if(trim(a.inputs["increased:time"]) && !a.inputs["increased:when"]){
+    if(!trim(a.inputs["increased:when_time"]))
+      a.inputs["increased:when_time"] = a.inputs["increased:time"];
+    a.inputs["increased:when"] = "by";
+  }
+}
+
 function loadState(){
   try{
     var raw = localStorage.getItem(STORAGE_KEY);
@@ -873,6 +896,7 @@ function loadState(){
           migrateTocAnswer(state.sites[s]);
           migrateDischargesAndBoh(state.sites[s]);
           migrateSurgeCapped(state.sites[s]);
+          migrateSurgeWhereWhen(state.sites[s]);
         } else {
           state.sites[s].surgeCappedMerged = true;
         }
@@ -1300,14 +1324,28 @@ function surgeSentences(site){
         out.push(sentence("SURGE remains unchanged at " +
           (trim(iv(a,v,"count"))||"—") + " across site")); break;
       case "increased":
-        out.push(sentence("SURGE increased " +
-          (trim(iv(a,v,"from")) ? "from " + trim(iv(a,v,"from")) + " " : "") +
-          "to " + (trim(iv(a,v,"to"))||"—") +
-          (trim(iv(a,v,"time")) ? " by " + trim(iv(a,v,"time")) : " across site"))); break;
-      case "reduced":
-        out.push(sentence("SURGE reduced " +
-          (trim(iv(a,v,"from")) ? "from " + trim(iv(a,v,"from")) + " " : "") +
-          "to " + (trim(iv(a,v,"to"))||"—") + " across site")); break;
+      case "reduced": {
+        /* a reduction/increase in an area, not a closure:
+           "SURGE reduced overnight in J5S from 16 to 12." Where and When
+           are optional — without them it reads as a site total, as before. */
+        var where = trim(iv(a,v,"where"));
+        var when = iv(a,v,"when") || "";
+        var whenTime = trim(iv(a,v,"when_time"));
+        /* saved Increased answers carried a "by [time]" — keep that wording */
+        if(v==="increased" && !when && trim(iv(a,v,"time"))){
+          when = "by"; whenTime = trim(iv(a,v,"time"));
+        }
+        var change = "SURGE " + v +
+          (when==="overnight" ? " overnight" : when==="evening" ? " this evening" : "") +
+          (where ? " in " + where : "") +
+          (trim(iv(a,v,"from")) ? " from " + trim(iv(a,v,"from")) : "") +
+          " to " + (trim(iv(a,v,"to"))||"—");
+        if(when==="from_time" && whenTime) change += " from " + whenTime;
+        else if(when==="by" && whenTime) change += " by " + whenTime;
+        else if(!where) change += " across site";
+        out.push(sentence(change));
+        break;
+      }
       case "flexed":
         out.push(sentence("SURGE flexed in " + (trim(iv(a,v,"ward"))||"ward") +
           " from " + (trim(iv(a,v,"from"))||"—") + " to " + (trim(iv(a,v,"to"))||"—") +
@@ -1627,8 +1665,11 @@ function renderQuestion(){
         chipBtn(o, attr, pressed);
       if(hasPanel){
         html += '<div class="inline-inputs">';
-        if(o.inputs.length){
-          var fields = o.inputs.map(function(f){
+        /* the From-time box only appears once "From time…" is tapped
+           (or for a saved Increased "by [time]") */
+        var mainInputs = o.inputs.filter(function(f){ return f.key!=="when_time"; });
+        if(mainInputs.length){
+          var fields = mainInputs.map(function(f){
             return {key:o.id+":"+f.key, label:f.label, placeholder:f.placeholder,
               ward:/ward|lounge/i.test(f.label),
               required:!!REQUIRED_INPUTS[ownerQ.id+":"+o.id+":"+f.key]};
@@ -1644,6 +1685,15 @@ function renderQuestion(){
               (answerObj.inputs[o.id+":"+o.sub.key]===so.id) + '">' + esc(so.label) + "</button>";
           });
           html += "</div>";
+        }
+        var whenVal = answerObj.inputs[o.id+":when"];
+        if((whenVal==="from_time" || whenVal==="by") &&
+           o.inputs.some(function(f){ return f.key==="when_time"; })){
+          html += '<div class="group-fields">' + fieldsHtml([{
+            key:o.id+":when_time",
+            label:whenVal==="by" ? "By (time, optional)" : "From (time)",
+            placeholder:"22:00", ward:false, required:false
+          }], answerObj, ownerQ.id===q.id ? null : ownerQ.id) + "</div>";
         }
         html += "</div>";
       }
@@ -1787,6 +1837,7 @@ function renderQuestion(){
       var parts = btn.getAttribute("data-sub").split(":");
       var key = parts[0] + ":" + parts[1];
       a.inputs[key] = (a.inputs[key]===parts[2]) ? "" : parts[2];
+      if(a.inputs[key]==="from_time") pendingFocusKey = parts[0] + ":when_time";
       touch(); renderQuestion(); renderSide();
     });
   });
@@ -1899,7 +1950,9 @@ function pickOption(q, oid){
       a.values.push(oid); deselectConflicts(a.values, oid, CONFLICTS[q.id]);
       var o2 = optionById(q, oid);
       if(q.id==="surge" && o2 && o2.inputs.length)
-        pendingFocusKey = oid + ":" + o2.inputs[0].key;
+        /* Increased/Reduced list From first but the required number is To */
+        pendingFocusKey = oid + ":" +
+          ((oid==="increased"||oid==="reduced") ? "to" : o2.inputs[0].key);
     }
     touch(); renderQuestion(); renderSide();
   }
