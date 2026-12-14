@@ -279,7 +279,7 @@ var QUESTIONS = [
     opt("toc_100","TOC 100%"),
     opt("toc_pct","TOC …%",[inp("pct","TOC %","74")]),
     opt("strong","Strong TOC performance"),
-    opt("improving","TOC improving",[inp("time","Improving from (time, optional)","17:00")]),
+    opt("improving","TOC improved from … to …",[inp("from_pct","TOC from %","62"),inp("to_pct","TOC to %","85")]),
     opt("first_breach","First TOC breach"),
     opt("longest_toc","Longest TOC delay…",[inp("duration","Longest TOC delay (duration)","1.5hrs")])
   ]}
@@ -524,6 +524,7 @@ var REQUIRED_INPUTS = {
   "answ:matrix_spike:matrix":1,
   "answ:matrix_adj:from_time":1, "answ:matrix_adj:to_time":1,
   "flow:toc_pct:pct":1, "flow:longest_toc:duration":1,
+  "flow:improving:from_pct":1, "flow:improving:to_pct":1,
   "ssu:clearout:count":1, "ssu:congested:count":1, "ssu:sitting:count":1,
   "ssu:tbs_clearout:from":1, "ssu:tbs_clearout:to":1,
   "boh:tight_from:time":1, "boh:remaining:count":1, "boh:near_exhausted:count":1,
@@ -944,6 +945,37 @@ function migrateSurgeWhereWhen(siteStateObj){
   }
 }
 
+/* TOC improving used to take an optional time (and, in some drafts, a
+   single %); it now takes From % and To %. Carry an old single % into
+   the To box (a bare number only — an old time like 17:00 is dropped,
+   not mistaken for a percentage), then clear the stale keys so the
+   pick simply asks for both numbers. Idempotent. */
+function migrateTocImproving(siteStateObj){
+  var flow = siteStateObj.answers && siteStateObj.answers.flow;
+  if(!flow) return;
+  flow.inputs = flow.inputs || {};
+  function pctValue(v){
+    var t = trim(v);
+    return /^\d+(\.\d+)?\s*%?$/.test(t) ? t.replace(/\s*%$/,"") : "";
+  }
+  if(!trim(flow.inputs["improving:from_pct"])){
+    var from = pctValue(flow.inputs["improving:from"]);
+    if(from) flow.inputs["improving:from_pct"] = from;
+  }
+  if(!trim(flow.inputs["improving:to_pct"])){
+    var keys = ["improving:pct","improving:percent","improving:percentage",
+                "improving:value","improving:to","improving:time"];
+    for(var i=0;i<keys.length;i++){
+      var to = pctValue(flow.inputs[keys[i]]);
+      if(to){ flow.inputs["improving:to_pct"] = to; break; }
+    }
+  }
+  ["improving:time","improving:pct","improving:percent","improving:percentage",
+   "improving:value","improving:from","improving:to"].forEach(function(k){
+    delete flow.inputs[k];
+  });
+}
+
 function loadState(){
   try{
     var raw = localStorage.getItem(STORAGE_KEY);
@@ -961,6 +993,7 @@ function loadState(){
           migrateMatrixAdjustment(state.sites[s]);
           migrateTocAnswer(state.sites[s]);
           migrateFlowLength(state.sites[s]);
+          migrateTocImproving(state.sites[s]);
           migrateDischargesAndBoh(state.sites[s]);
           migrateSurgeCapped(state.sites[s]);
           migrateSurgeWhereWhen(state.sites[s]);
@@ -1026,6 +1059,12 @@ function signed(v){
   if(/^[+-]?0+(\.0+)?$/.test(v)) return "even";
   if(/^[+-]/.test(v)) return v;
   return "-" + v;
+}
+/* A typed percentage, with or without its % sign; blank shows as —%
+   so the missing number is visible (and flagged before copying). */
+function pctText(v){
+  var t = trim(v).replace(/\s*%+$/,"").trim();
+  return (t || "—") + "%";
 }
 
 /* ---------- wording variants ----------
@@ -1287,7 +1326,7 @@ function frameVariants(key, frame){
    carries the 30+ phrasings. */
 function isComponentKey(key){
   return /^flow:(when|length|status|lead):/.test(key) ||
-    (/^flow:toc:/.test(key) && key!=="flow:toc:pct") ||
+    (/^flow:toc:/.test(key) && key!=="flow:toc:pct" && key!=="flow:toc:improving") ||
     /^discharges:phrase:/.test(key) ||
     key==="discharges:joiner" || key==="capped:joiner" ||
     key==="staffing:breakdown" ||
@@ -1625,7 +1664,7 @@ function flowSentence(site){
      TOC isn't repeated through every clause of the main sentence */
   var tocPicks = flow.toc || [];
   function tocHas(id){ return tocPicks.indexOf(id)>=0; }
-  var tocClause = "", tocSentence = "";
+  var tocClause = "", tocSentences = [];
   if(tocHas("toc_100")){
     var tocSuffix = (whenPresent || has("good_initially")) ? "" : " throughout the shift";
     tocClause = vp(site,"flow:toc:100",[
@@ -1640,15 +1679,27 @@ function flowSentence(site){
        "TOC performing strongly","strong TOC results","TOC performance remained strong",
        "strong TOC outcomes","TOC well maintained"]);
   if(tocHas("improving")){
-    var impTime = trim(iv(flow,"improving","time"));
-    var imp = impTime ? vp(site,"flow:toc:improving",
-      ["TOC improving from around " + impTime, "TOC improvement from around " + impTime,
-       "TOC improving from " + impTime, "improving TOC performance from around " + impTime,
-       "TOC times improving from " + impTime, "TOC recovery from around " + impTime])
-      : vp(site,"flow:toc:improving",
-      ["TOC improving","TOC improvement noted","improving TOC performance",
-       "TOC times improving","TOC performance improving","TOC recovering"]);
-    tocClause = (tocClause ? tocClause + ", " : "") + imp;
+    /* TOC improved from one % to another — its own sentence, and every
+       phrasing carries both numbers (and always just "TOC") */
+    tocSentences.push(vfill(site,"flow:toc:improving",[
+      "TOC improved from {from} to {to}",
+      "TOC performance improved from {from} to {to}",
+      "TOC rose from {from} to {to}",
+      "TOC climbed from {from} to {to}",
+      "TOC increased from {from} to {to}",
+      "Improvement in TOC from {from} to {to}",
+      "TOC improvement from {from} to {to}",
+      "TOC moved up from {from} to {to}",
+      "TOC results improved from {from} to {to}",
+      "An improvement in TOC, from {from} to {to}",
+      "TOC strengthened from {from} to {to}",
+      "TOC gained ground, improving from {from} to {to}",
+      "TOC improvement noted, from {from} to {to}",
+      "TOC up from {from} to {to}",
+      "TOC trending up from {from} to {to}",
+      "TOC figures improved from {from} to {to}"
+    ], {from:pctText(iv(flow,"improving","from_pct")),
+        to:pctText(iv(flow,"improving","to_pct"))}));
   }
   if(tocHas("first_breach"))
     tocClause = (tocClause ? tocClause + ", " : "") + vp(site,"flow:toc:first_breach",
@@ -1663,11 +1714,11 @@ function flowSentence(site){
        "TOC delays peaking at " + ltd, "longest TOC wait " + ltd]);
   }
   if(tocHas("toc_pct")){
-    var pct = (trim(iv(flow,"toc_pct","pct")) || "—") + "%";
-    tocSentence = vp(site,"flow:toc:pct",
+    var pct = pctText(iv(flow,"toc_pct","pct"));
+    tocSentences.push(vp(site,"flow:toc:pct",
       ["TOC " + pct, "TOC at " + pct, "TOC performance " + pct, "TOC recorded at " + pct,
        "TOC measured at " + pct, "TOC result " + pct, "TOC came in at " + pct,
-       "TOC sitting at " + pct]);
+       "TOC sitting at " + pct]));
   }
 
   var driverIds = (drivers.values||[]).slice();
@@ -1675,7 +1726,7 @@ function flowSentence(site){
   if(goodBoh) driverIds = driverIds.filter(function(d){ return d!=="good_boh" && d!=="limited_boh"; });
   var phrases = driverIds.map(function(d){ return driverPhrase(site, d, drivers); }).filter(Boolean);
 
-  if(base || phrases.length || lengthPhrase || status || tocClause || tocSentence){
+  if(base || phrases.length || lengthPhrase || status || tocClause || tocSentences.length){
     var s = base;
     if(!s && (phrases.length || lengthPhrase || status))
       s = vp(site,"flow:fallback",["TOC delays in ED","Delays to TOC in ED","TOC delays experienced in ED",
@@ -1699,7 +1750,7 @@ function flowSentence(site){
       /* TOC picked on its own — stand it up as its own sentence */
       out.push(sentence(tocClause));
     }
-    if(tocSentence) out.push(sentence(tocSentence));
+    tocSentences.forEach(function(t){ out.push(sentence(t)); });
   }
   if(goodBoh) out.push(vt(site,"flow:good_boh",[
     "Good BOH capacity throughout the shift","BOH capacity remained good throughout the shift",
