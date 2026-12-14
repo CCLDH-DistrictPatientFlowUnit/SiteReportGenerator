@@ -91,6 +91,8 @@
   .preview-head h2{margin:0}
   .preview-toggle{appearance:none;background:none;border:0;cursor:pointer;font:inherit;
     font-size:13.5px;font-weight:600;color:var(--accent);padding:8px 2px;min-height:40px}
+  .preview-toggle.armed{color:#b3261e;font-weight:700}
+  #shuffleBtn{white-space:nowrap;text-align:right}
   .preview-text{font-size:16px;line-height:1.55;color:var(--ink);margin:10px 0 0}
   .preview-text.empty{color:var(--muted);font-size:15px}
   .word-count{font-size:12.5px;color:var(--muted);margin-top:10px}
@@ -192,7 +194,10 @@
       </section>
 
       <section class="card" aria-label="Final paragraph">
-        <h2 id="finalHeading">Final paragraph</h2>
+        <div class="preview-head">
+          <h2 id="finalHeading">Final paragraph</h2>
+          <button class="preview-toggle" id="shuffleBtn" type="button" title="Same answers, different phrasing">↻ Shuffle wording</button>
+        </div>
         <textarea id="finalText" aria-label="Final snapshot paragraph" placeholder="Your finished paragraph lands here."></textarea>
         <p class="missing-note" id="missingNote" role="status"></p>
         <p class="edited-note" id="editedNote">You've edited this by hand, so it won't auto-update. <button type="button" id="regenBtn">Reset to generated text</button></p>
@@ -594,7 +599,7 @@ var PTS_OPTIONS = [
 
 /* ---------- state ---------- */
 var STORAGE_KEY = "report-generator-v1";
-function blankSite(){ return {step:0, answers:{}, edited:null, surgeCappedMerged:false}; }
+function blankSite(){ return {step:0, answers:{}, edited:null, surgeCappedMerged:false, wordingSeed:0}; }
 var state = { site:"gosford", pts:"not_reached",
   sites:{ gosford:blankSite(), wyong:blankSite() } };
 
@@ -961,41 +966,91 @@ function signed(v){
   return "-" + v;
 }
 
-function driverPhrase(id, a){ var inputs=a.inputs; function g(k){ return iv(a,id,k); }
+/* ---------- wording variants ----------
+   Nearly every generated sentence has up to 10 synonymous phrasings in
+   snapshot style — same facts, numbers, times, wards and acronyms, only
+   the words change. The pick is seeded by site + day + option, so:
+   - Gosford and Wyong choosing the same buttons get different wording
+     (Wyong is offset from Gosford's pick for every option);
+   - tomorrow's wording rotates on its own;
+   - wording never flickers while clicking through or editing numbers —
+     it is stable for that site that day.
+   Each site's wordingSeed is saved with its answers. "Shuffle wording"
+   and clearing a site advance the seed by one, which moves every pick
+   to its next phrasing. Number-heavy sentences vary the lead-in/verb
+   around the numbers rather than forcing strained rewrites. */
+function hashStr(s){
+  var h = 2166136261;
+  for(var i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function variantIndex(site, key, n){
+  if(n<=1) return 0;
+  var d = new Date();
+  var day = d.getFullYear() + "-" + (d.getMonth()+1) + "-" + d.getDate();
+  var seed = (state.sites[site] && state.sites[site].wordingSeed) || 0;
+  var idx = (hashStr(day + "|" + key) + seed) % n;
+  if(site==="wyong"){
+    /* offset 2..n-2 where possible, so a single Shuffle on either site
+       still leaves Gosford and Wyong worded differently */
+    var offset = n<=2 ? 1 : 2 + (hashStr(key + "|wyong") % Math.max(1, n-3));
+    idx = (idx + offset) % n;
+  }
+  return idx;
+}
+function vp(site, key, arr){ return arr[variantIndex(site, key, arr.length)]; }
+function fill(tpl, map){
+  return tpl.replace(/\{(\w+)\}/g, function(m,k){ return map && map[k]!=null ? map[k] : ""; });
+}
+function vt(site, key, arr, map){ return sentence(fill(vp(site, key, arr), map)); }
+
+function driverPhrase(site, id, a){ var inputs=a.inputs; function g(k){ return iv(a,id,k); }
+  var key = "driver:" + id;
   switch(id){
-    case "processing": return "processing delays";
-    case "answ_influx": return "influxes of ANSW cars";
-    case "limited_boh": return "limited BOH capacity";
-    case "high_acuity": return "high acuity in the department";
-    case "resus_demand": return "high resus and acute demand";
-    case "high_volume": return "high volume of presentations";
+    case "processing": return vp(site,key,["processing delays","delays in processing","slow processing","processing hold-ups","delays processing patients"]);
+    case "answ_influx": return vp(site,key,["influxes of ANSW cars","ANSW influxes","surges in ANSW presentations","influxes of ambulance presentations","waves of ANSW arrivals"]);
+    case "limited_boh": return vp(site,key,["limited BOH capacity","limited capacity BOH","BOH capacity constraints","restricted BOH capacity","tight BOH capacity"]);
+    case "high_acuity": return vp(site,key,["high acuity in the department","high departmental acuity","high-acuity presentations","elevated acuity across the department","high acuity throughout ED"]);
+    case "resus_demand": return vp(site,key,["high resus and acute demand","heavy resus and acute demand","high demand in resus and acute pods","significant resus / acute demand","sustained resus and acute presentations"]);
+    case "high_volume": return vp(site,key,["high volume of presentations","high presentation volumes","heavy presentation numbers","high numbers presenting","elevated presentation volume"]);
     case "nb_congestion": return g('nb_count')
-      ? "up to " + trim(g('nb_count')) + " NB patients in ED impinging on treatment spaces"
-      : "a high number of NB patients causing congestion in ED";
+      ? vp(site,key,["up to " + trim(g('nb_count')) + " NB patients in ED impinging on treatment spaces",
+          trim(g('nb_count')) + " NB patients in ED impacting treatment spaces",
+          "NB numbers up to " + trim(g('nb_count')) + " in ED, congesting treatment spaces",
+          "up to " + trim(g('nb_count')) + " NB patients awaiting beds in ED"])
+      : vp(site,key,["a high number of NB patients causing congestion in ED","high NB numbers congesting ED",
+          "NB congestion in ED","large numbers of NB patients in ED treatment spaces"]);
     case "high_tbs": return g('tbs_detail')
-      ? "a high TBS list (" + trim(g('tbs_detail')) + ")" : "a high TBS list";
-    case "low_discharges": return "low discharges across site";
-    case "slow_discharges": return "slow discharges across site";
-    case "medical_shortfalls": return "medical staffing shortfalls";
-    case "surgical": return "surgical demand with minimal surgical capacity available";
-    case "specialty_beds": return "limited specialty beds for acute pod demand";
-    case "bed_block": return "bed block";
-    case "bat_calls": return "a high volume of BAT calls";
-    case "teaching": return "medical teaching / M.O training";
-    case "sick_leave": return "high sick leave";
-    case "ct_delays": return "CT delays";
-    case "imaging": return "imaging delays";
+      ? vp(site,key,["a high TBS list (" + trim(g('tbs_detail')) + ")","high TBS numbers (" + trim(g('tbs_detail')) + ")",
+          "an elevated TBS list (" + trim(g('tbs_detail')) + ")"])
+      : vp(site,key,["a high TBS list","high TBS numbers","an elevated TBS list","a lengthy TBS list"]);
+    case "low_discharges": return vp(site,key,["low discharges across site","low site discharges","poor discharge numbers across site","low discharge volumes site-wide","reduced discharges across site"]);
+    case "slow_discharges": return vp(site,key,["slow discharges across site","slow site discharges","discharges moving slowly across site","slow discharge flow site-wide","delayed discharges across site"]);
+    case "medical_shortfalls": return vp(site,key,["medical staffing shortfalls","medical staff shortages","shortfalls in medical staffing","reduced medical staffing","medical staffing gaps"]);
+    case "surgical": return vp(site,key,["surgical demand with minimal surgical capacity available","surgical demand against minimal surgical capacity","high surgical demand with limited surgical beds","surgical presentations with little surgical capacity BOH"]);
+    case "specialty_beds": return vp(site,key,["limited specialty beds for acute pod demand","limited specialty bed availability for acute demand","shortage of specialty beds for acute pods","restricted specialty capacity for acute pod patients"]);
+    case "bed_block": return vp(site,key,["bed block","bed block across site","site bed block","blocked beds BOH"]);
+    case "bat_calls": return vp(site,key,["a high volume of BAT calls","high BAT call volumes","frequent BAT calls","multiple BAT calls"]);
+    case "teaching": return vp(site,key,["medical teaching / M.O training","M.O training and teaching commitments","teaching / training demands on medical staff","medical teaching commitments"]);
+    case "sick_leave": return vp(site,key,["high sick leave","elevated sick leave","significant sick leave","high levels of sick leave"]);
+    case "ct_delays": return vp(site,key,["CT delays","delays in CT","slow CT turnaround","CT access delays"]);
+    case "imaging": return vp(site,key,["imaging delays","delays in imaging","slow imaging turnaround","imaging access delays"]);
     case "carps": return g('carps_detail')
-      ? "CARPS transfer delays (CARPS " + trim(g('carps_detail')) + ")" : "CARPS transfer delays";
-    case "environmental": return "environmental / HS clean delays";
-    case "psa": return "environmental/PSA staffing shortfalls";
-    case "ward_staffing": return "ward staffing impacting ability to accept patients from ED";
-    case "transfer_delays": return "delays in transfers out of ED";
-    case "foh_acuity": return "high FOH / waiting-room acuity trumping offloads";
+      ? vp(site,key,["CARPS transfer delays (CARPS " + trim(g('carps_detail')) + ")",
+          "delays with CARPS transfers (CARPS " + trim(g('carps_detail')) + ")",
+          "CARPS delays impacting transfers out (CARPS " + trim(g('carps_detail')) + ")"])
+      : vp(site,key,["CARPS transfer delays","delays with CARPS transfers","CARPS delays impacting transfers out","slow CARPS transfer turnaround"]);
+    case "environmental": return vp(site,key,["environmental / HS clean delays","delays with environmental / HS cleans","slow HS clean turnaround","environmental clean delays"]);
+    case "psa": return vp(site,key,["environmental/PSA staffing shortfalls","PSA staffing shortfalls","shortfalls in environmental / PSA staffing","reduced PSA staffing"]);
+    case "ward_staffing": return vp(site,key,["ward staffing impacting ability to accept patients from ED","ward staffing limiting acceptance of ED patients","ward staffing constraints on receiving ED transfers","reduced ward staffing impacting flow from ED"]);
+    case "transfer_delays": return vp(site,key,["delays in transfers out of ED","slow transfers out of ED","transfer delays out of the department","delayed movement of patients out of ED"]);
+    case "foh_acuity": return vp(site,key,["high FOH / waiting-room acuity trumping offloads","high waiting-room acuity taking priority over offloads","FOH acuity impacting offload capacity","high FOH acuity competing with ambulance offloads"]);
     case "overrides": return g('override_count')
-      ? trim(g('override_count')) + " ANSW overrides" : "ANSW overrides";
-    case "mh_demand": return "M/H demand and SAR room waits";
-    case "disposition": return "slow disposition plans";
+      ? vp(site,key,[trim(g('override_count')) + " ANSW overrides","ANSW overrides x" + trim(g('override_count')),
+          trim(g('override_count')) + " overrides from ANSW"])
+      : vp(site,key,["ANSW overrides","overrides from ANSW","multiple ANSW overrides"]);
+    case "mh_demand": return vp(site,key,["M/H demand and SAR room waits","M/H presentations and SAR room demand","high M/H demand with SAR room waits","M/H demand impacting SAR capacity"]);
+    case "disposition": return vp(site,key,["slow disposition plans","delayed disposition planning","slow disposition decisions","delays in disposition plans"]);
     default: return "";
   }
 }
@@ -1011,52 +1066,171 @@ function flowSentence(site){
     minimal:"Minimal", short:"Short", moderate:"Moderate",
     lengthy:"Lengthy", significant:"Significant", extensive:"Extensive"
   }[severity] || "";
+  var sevLower = severityWord.toLowerCase();
   var positive = (severity==="consistent" || severity==="minimal");
 
   /* timing phrase (status — clearing/resolved — is appended later) */
-  var timing = "";
-  if(has("whole")) timing = "throughout the whole shift";
-  else if(has("most")) timing = "most of the afternoon/evening";
-  else if(has("start") && (!has("scattered") || severity==="consistent")) timing = "at the start of the shift";
-  else if(has("end")) timing = "towards the end of the shift";
-  else if(has("from_time") && !has("good_initially"))
-    timing = "from " + (trim(iv(flow,"from_time","time")) || "later in the shift");
-  else if(has("between"))
-    timing = "between " + (trim(iv(flow,"between","from")) || "—") +
-             " and " + (trim(iv(flow,"between","to")) || "—");
+  var timing = "", timingKey = "";
+  if(has("whole")){ timingKey = "whole"; timing = vp(site,"flow:timing:whole",
+    ["throughout the whole shift","across the whole shift","for the entire shift","throughout the shift","all shift","for the duration of the shift"]); }
+  else if(has("most")){ timingKey = "most"; timing = vp(site,"flow:timing:most",
+    ["most of the afternoon/evening","for most of the afternoon and evening","through much of the afternoon/evening","for the majority of the afternoon/evening","across most of the afternoon/evening"]); }
+  else if(has("start") && (!has("scattered") || severity==="consistent")){ timingKey = "start"; timing = vp(site,"flow:timing:start",
+    ["at the start of the shift","early in the shift","at commencement of shift","in the early part of the shift","at the beginning of the shift"]); }
+  else if(has("end")){ timingKey = "end"; timing = vp(site,"flow:timing:end",
+    ["towards the end of the shift","toward the end of the shift","later in the shift","in the latter part of the shift","towards shift end"]); }
+  else if(has("from_time") && !has("good_initially")){
+    var ft = trim(iv(flow,"from_time","time")) || "later in the shift";
+    timingKey = "from_time"; timing = vp(site,"flow:timing:from_time",
+      ["from " + ft, "from " + ft + " onwards", "from " + ft + " onward",
+       "commencing " + ft, "starting at " + ft]);
+  }
+  else if(has("between")){
+    var bf = trim(iv(flow,"between","from")) || "—", bt = trim(iv(flow,"between","to")) || "—";
+    timingKey = "between"; timing = vp(site,"flow:timing:between",
+      ["between " + bf + " and " + bt, "from " + bf + " to " + bt,
+       "over the " + bf + "–" + bt + " period", "during " + bf + "–" + bt]);
+  }
+  var timingSuffix = timing ? " " + timing : "";
 
   var base = "";
   if(has("good_initially")){
     /* good flow first, then delays — severity word rides on the delays */
-    base = "Good flow initially, with " +
-      (has("scattered") ? "scattered " : "") +
-      (severityWord ? severityWord.toLowerCase() + " TOC " : "TOC ") +
-      "delays from " + (trim(iv(flow,"good_initially","time")) || "later in the shift");
+    var delaysPhrase = (has("scattered") ? "scattered " : "") +
+      (severityWord ? sevLower + " TOC " : "TOC ") + "delays";
+    base = fill(vp(site,"flow:good_initially",[
+      "Good flow initially, with {delays} from {time}",
+      "Flow was good initially before {delays} from {time}",
+      "Good flow early, with {delays} developing from {time}",
+      "Initially good flow, then {delays} from {time}",
+      "Strong flow initially, with {delays} from {time}",
+      "Flow commenced well, with {delays} from {time}",
+      "Good flow to start the shift, followed by {delays} from {time}",
+      "Early flow was good, with {delays} from {time}",
+      "Good initial flow before {delays} set in from {time}",
+      "Flow was initially consistent, with {delays} from {time}"
+    ]), {delays:delaysPhrase, time:trim(iv(flow,"good_initially","time")) || "later in the shift"});
     positive = false;
   } else if(severity==="consistent"){
-    base = "Consistent flow through the department with no delays";
-    if(timing) base += " " + timing;
+    base = timing ? fill(vp(site,"flow:consistent",[
+      "Consistent flow through the department with no delays {timing}",
+      "Consistent flow {timing} with no delays",
+      "No delays, with consistent flow through ED {timing}",
+      "Flow remained consistent {timing} with nil delays",
+      "Consistent flow maintained {timing}, no delays experienced",
+      "Nil delays {timing}, flow consistent through the department",
+      "Flow consistent {timing} with no TOC delays",
+      "Consistent flow through ED {timing} and no delays",
+      "No TOC delays {timing}, with consistent flow maintained",
+      "Steady flow through the department {timing} with no delays"
+    ]), {timing:timing})
+    : vp(site,"flow:consistent",[
+      "Consistent flow through the department with no delays",
+      "Consistent flow with no delays",
+      "No delays, with consistent flow through ED",
+      "Flow remained consistent with nil delays",
+      "Consistent flow maintained, no delays experienced",
+      "Nil delays, flow consistent through the department",
+      "Flow consistent with no TOC delays",
+      "Consistent flow through ED and no delays",
+      "No TOC delays, with consistent flow maintained",
+      "Steady flow through the department with no delays"
+    ]);
   } else if(has("start") && has("scattered")){
-    base = (severityWord ? severityWord + " TOC delays" : "TOC delays") +
-      " at the start of the shift, then scattered short delays throughout";
+    base = severityWord ? fill(vp(site,"flow:start_scattered",[
+      "{Sev} TOC delays at the start of the shift, then scattered short delays throughout",
+      "{Sev} delays to TOC early in the shift, then scattered short delays throughout",
+      "TOC delays were {sev} at commencement, then scattered and short throughout",
+      "{Sev} TOC delays early, settling to scattered short delays throughout",
+      "Delays to TOC {sev} at the start, then scattered short delays for the remainder",
+      "{Sev} TOC delays at shift commencement, followed by scattered short delays throughout",
+      "Early {sev} TOC delays, then scattered short delays across the shift",
+      "TOC experienced {sev} delays initially, then scattered short delays throughout",
+      "{Sev} delays in TOC to start, then scattered short delays throughout the shift",
+      "TOC delays {sev} early in the shift, scattered and short thereafter"
+    ]), {Sev:severityWord, sev:sevLower})
+    : vp(site,"flow:start_scattered",[
+      "TOC delays at the start of the shift, then scattered short delays throughout",
+      "Delays to TOC early in the shift, then scattered short delays throughout",
+      "TOC delays at commencement, then scattered and short throughout",
+      "TOC delays early, settling to scattered short delays throughout",
+      "Delays to TOC at the start, then scattered short delays for the remainder",
+      "TOC delays at shift commencement, followed by scattered short delays throughout",
+      "Early TOC delays, then scattered short delays across the shift",
+      "TOC delays initially, then scattered short delays throughout",
+      "Delays in TOC to start, then scattered short delays throughout the shift",
+      "TOC delays early in the shift, scattered and short thereafter"
+    ]);
   } else if(has("scattered") && !timing){
-    base = "Scattered " + (severityWord ? severityWord.toLowerCase() + " TOC " : "TOC ") +
-      "delays on and off throughout the shift";
+    base = fill(vp(site,"flow:scattered",[
+      "Scattered {sevAdj}TOC delays on and off throughout the shift",
+      "Scattered {sevAdj}delays to TOC on and off throughout the shift",
+      "{SevAdj}TOC delays scattered on and off throughout the shift",
+      "{SevAdj}TOC delays scattered across the shift",
+      "Scattered {sevAdj}delays in TOC throughout the shift",
+      "{SevAdj}TOC delays on and off across the shift",
+      "{SevAdj}delays to TOC scattered throughout the shift",
+      "Intermittent {sevAdj}TOC delays throughout the shift",
+      "Scattered {sevAdj}TOC delay times across the shift",
+      "{SevAdj}TOC delays intermittent across the shift"
+    ]), {sevAdj:sevLower ? sevLower + " " : "", SevAdj:severityWord ? severityWord + " " : ""});
   } else if(severityWord || timing || has("scattered")){
-    base = severityWord ? severityWord + " TOC delays" : "TOC delays";
-    if(timing) base += " " + timing;
-    if(has("scattered")) base += ", scattered on and off";
+    var scatteredSuffix = has("scattered")
+      ? vp(site,"flow:scattered_suffix",[", scattered on and off", ", scattered throughout",
+          ", on and off", ", intermittently", ", scattered across the period"])
+      : "";
+    if(severityWord){
+      base = fill(vp(site,"flow:severity",[
+        "{Sev} TOC delays{timing}",
+        "TOC delays were {sev}{timing}",
+        "{Sev} delays to TOC{timing}",
+        "Delays to TOC were {sev}{timing}",
+        "TOC experienced {sev} delays{timing}",
+        "{Sev} delays experienced with TOC{timing}",
+        "TOC delays {sev}{timing}",
+        "{Sev} TOC delay times{timing}",
+        "{Sev} delays in TOC{timing}",
+        "Transfer of care delays were {sev}{timing}"
+      ]), {Sev:severityWord, sev:sevLower, timing:timingSuffix});
+    } else {
+      base = fill(vp(site,"flow:delays",[
+        "TOC delays{timing}", "Delays to TOC{timing}", "TOC delays experienced{timing}",
+        "Delays in TOC{timing}", "TOC delay times extended{timing}",
+        "Transfer of care delays{timing}", "TOC delays noted{timing}",
+        "Delays with TOC{timing}", "TOC delays present{timing}",
+        "Extended TOC delays{timing}"
+      ]), {timing:timingSuffix});
+    }
+    base += scatteredSuffix;
   }
 
   /* how long */
   var duration = "";
   if(severity!=="consistent") (flow.modifiers||[]).forEach(function(m){
-    if(m==="under_1hr") duration = "kept to less than 1hr";
-    if(m==="up_to_2") duration = "up to 2hrs at times";
-    if(m==="up_to_3") duration = "up to 3hrs at times";
-    if(m==="shy_4") duration = "just shy of 4hrs at times";
-    if(m==="longest" && trim(iv(flow,"longest","duration")))
-      duration = "longest delay " + trim(iv(flow,"longest","duration"));
+    if(m==="under_1hr") duration = vp(site,"flow:duration:under_1hr",
+      ["kept to less than 1hr","kept under 1hr","less than 1hr in duration","under 1hr at worst",
+       "contained to less than 1hr","kept below 1hr","no more than 1hr","within 1hr throughout",
+       "held to less than 1hr","less than an hour at a time"]);
+    if(m==="up_to_2") duration = vp(site,"flow:duration:up_to_2",
+      ["up to 2hrs at times","reaching up to 2hrs","up to 2hrs at peak","with delays up to 2hrs",
+       "at times up to 2hrs","extending to 2hrs at times","up to two hours at times",
+       "peaking at 2hrs","as long as 2hrs at times","up to 2hrs in duration"]);
+    if(m==="up_to_3") duration = vp(site,"flow:duration:up_to_3",
+      ["up to 3hrs at times","reaching up to 3hrs","up to 3hrs at peak","with delays up to 3hrs",
+       "at times up to 3hrs","extending to 3hrs at times","up to three hours at times",
+       "peaking at 3hrs","as long as 3hrs at times","up to 3hrs in duration"]);
+    if(m==="shy_4") duration = vp(site,"flow:duration:shy_4",
+      ["just shy of 4hrs at times","just under 4hrs at times","approaching 4hrs at times",
+       "nearly 4hrs at peak","just shy of four hours at times","up to just shy of 4hrs",
+       "close to 4hrs at worst","just short of 4hrs at times",
+       "reaching just shy of 4hrs","almost 4hrs at times"]);
+    if(m==="longest" && trim(iv(flow,"longest","duration"))){
+      var ld = trim(iv(flow,"longest","duration"));
+      duration = vp(site,"flow:duration:longest",
+        ["longest delay " + ld, "longest delay of " + ld, "with the longest delay " + ld,
+         "longest TOC delay " + ld, "peaking at " + ld + " for the longest delay",
+         "maximum delay " + ld, "longest wait " + ld, "delay times up to " + ld + " at longest"]);
+    }
     if(m==="custom_length" && trim(iv(flow,"custom_length","text"))){
       /* Jordan's own words, tidied to sit after the comma: strip a trailing
          full stop, lower-case a leading capital (not an acronym), and add
@@ -1073,184 +1247,503 @@ function flowSentence(site){
   /* status, after drivers so it reads "…, driven by …, now resolved" */
   var status = "";
   if(severity==="consistent") status = "";
-  else if(has("clearing"))
-    status = "clearing from around " + (trim(iv(flow,"clearing","clearing_time")) || "later in the shift");
-  else if(has("resolved")) status = "now resolved";
+  else if(has("clearing")){
+    var ct = trim(iv(flow,"clearing","clearing_time")) || "later in the shift";
+    status = vp(site,"flow:status:clearing",
+      ["clearing from around " + ct, "clearing from " + ct, "starting to clear from around " + ct,
+       "improving from around " + ct, "delays clearing from " + ct,
+       "beginning to clear from around " + ct, "easing from around " + ct,
+       "clearance improving from " + ct]);
+  }
+  else if(has("resolved")) status = vp(site,"flow:status:resolved",
+    ["now resolved","since resolved","now cleared","delays now resolved","resolved by shift end",
+     "now back on track","since cleared","now settled"]);
 
   /* TOC metric/performance — one clause or short sentence at the end, so
      TOC isn't repeated through every clause of the main sentence */
   var tocPicks = flow.toc || [];
   function tocHas(id){ return tocPicks.indexOf(id)>=0; }
   var tocClause = "", tocSentence = "";
-  if(tocHas("toc_100"))
-    tocClause = "TOC maintained at 100%" + (timing || has("scattered") ? "" : " throughout the shift");
+  if(tocHas("toc_100")){
+    var tocSuffix = (timing || has("scattered")) ? "" : " throughout the shift";
+    tocClause = vp(site,"flow:toc:100",[
+      "TOC maintained at 100%" + tocSuffix, "TOC at 100%" + tocSuffix,
+      "100% TOC maintained" + tocSuffix, "TOC held at 100%" + tocSuffix,
+      "TOC performance at 100%" + tocSuffix, "TOC remained at 100%" + tocSuffix,
+      "100% TOC achieved" + tocSuffix, "TOC sustained at 100%" + tocSuffix]);
+  }
   else if(tocHas("strong"))
-    tocClause = "with strong TOC performance";
-  if(tocHas("improving"))
-    tocClause = (tocClause ? tocClause + ", " : "") + "with TOC improving" +
-      (trim(iv(flow,"improving","time")) ? " from around " + trim(iv(flow,"improving","time")) : "");
+    tocClause = vp(site,"flow:toc:strong",
+      ["strong TOC performance","TOC performance strong","strong performance against TOC",
+       "TOC performing strongly","strong TOC results","TOC performance remained strong",
+       "strong transfer of care performance","TOC well maintained"]);
+  if(tocHas("improving")){
+    var impTime = trim(iv(flow,"improving","time"));
+    var imp = impTime ? vp(site,"flow:toc:improving",
+      ["TOC improving from around " + impTime, "TOC improvement from around " + impTime,
+       "TOC improving from " + impTime, "improving TOC performance from around " + impTime,
+       "TOC times improving from " + impTime, "TOC recovery from around " + impTime])
+      : vp(site,"flow:toc:improving",
+      ["TOC improving","TOC improvement noted","improving TOC performance",
+       "TOC times improving","TOC performance improving","TOC recovering"]);
+    tocClause = (tocClause ? tocClause + ", " : "") + imp;
+  }
   if(tocHas("first_breach"))
-    tocClause = (tocClause ? tocClause + ", " : "") + "first TOC breach this shift";
-  if(tocHas("longest_toc") && trim(iv(flow,"longest_toc","duration")))
-    tocClause = (tocClause ? tocClause + ", " : "") +
-      "longest TOC delay " + trim(iv(flow,"longest_toc","duration"));
-  if(tocHas("toc_pct"))
-    tocSentence = "TOC " + (trim(iv(flow,"toc_pct","pct")) || "—") + "%";
+    tocClause = (tocClause ? tocClause + ", " : "") + vp(site,"flow:toc:first_breach",
+      ["first TOC breach this shift","first TOC breach of the shift","initial TOC breach this shift",
+       "first breach of TOC this shift","TOC breached for the first time this shift",
+       "first TOC breach recorded this shift"]);
+  if(tocHas("longest_toc") && trim(iv(flow,"longest_toc","duration"))){
+    var ltd = trim(iv(flow,"longest_toc","duration"));
+    tocClause = (tocClause ? tocClause + ", " : "") + vp(site,"flow:toc:longest",
+      ["longest TOC delay " + ltd, "longest TOC delay of " + ltd,
+       "maximum TOC delay " + ltd, "longest delay to TOC " + ltd,
+       "TOC delays peaking at " + ltd, "longest TOC wait " + ltd]);
+  }
+  if(tocHas("toc_pct")){
+    var pct = (trim(iv(flow,"toc_pct","pct")) || "—") + "%";
+    tocSentence = vp(site,"flow:toc:pct",
+      ["TOC " + pct, "TOC at " + pct, "TOC performance " + pct, "TOC recorded at " + pct,
+       "TOC measured at " + pct, "TOC result " + pct, "Transfer of care at " + pct,
+       "TOC sitting at " + pct]);
+  }
 
   var driverIds = (drivers.values||[]).slice();
   var goodBoh = driverIds.indexOf("good_boh") >= 0;
   if(goodBoh) driverIds = driverIds.filter(function(d){ return d!=="good_boh" && d!=="limited_boh"; });
-  var phrases = driverIds.map(function(d){ return driverPhrase(d, drivers); }).filter(Boolean);
+  var phrases = driverIds.map(function(d){ return driverPhrase(site, d, drivers); }).filter(Boolean);
 
   if(base || phrases.length || duration || status || tocClause || tocSentence){
     var s = base;
-    if(!s && (phrases.length || duration || status)) s = "TOC delays in ED";
+    if(!s && (phrases.length || duration || status))
+      s = vp(site,"flow:fallback",["TOC delays in ED","Delays to TOC in ED","TOC delays experienced in ED",
+        "Delays in TOC across ED","Transfer of care delays in ED"]);
     if(s){
       if(duration) s += ", " + duration;
-      if(phrases.length)
-        s += positive ? ", despite " + joinList(phrases)
-                      : ", driven by " + joinList(phrases);
+      if(phrases.length){
+        var lead = positive
+          ? vp(site,"flow:lead:positive",["despite","notwithstanding","even with","in spite of",
+              "while managing","against a backdrop of","in the setting of","amid",
+              "while contending with","even in the face of"])
+          : vp(site,"flow:lead:negative",["driven by","due to","secondary to","attributed to",
+              "impacted by","on the back of","in the setting of","following","amid",
+              "as a result of"]);
+        s += ", " + lead + " " + joinList(phrases);
+      }
       if(status) s += ", " + status;
       if(tocClause) s += ", " + tocClause;
       out.push(sentence(s));
     } else if(tocClause){
       /* TOC picked on its own — stand it up as its own sentence */
-      var alone = tocClause.replace(/^with /, "");
-      if(tocHas("toc_100")) alone = tocClause;
-      else if(tocHas("strong") && tocPicks.length===1) alone = "Strong TOC performance";
-      else if(tocHas("improving") && !tocHas("first_breach") && !tocHas("longest_toc"))
-        alone = "TOC improving" +
-          (trim(iv(flow,"improving","time")) ? " from around " + trim(iv(flow,"improving","time")) : "");
-      out.push(sentence(alone));
+      out.push(sentence(tocClause));
     }
     if(tocSentence) out.push(sentence(tocSentence));
   }
-  if(goodBoh) out.push("Good BOH capacity throughout the shift.");
+  if(goodBoh) out.push(vt(site,"flow:good_boh",[
+    "Good BOH capacity throughout the shift","BOH capacity remained good throughout the shift",
+    "Good capacity BOH across the shift","BOH capacity was good all shift",
+    "Strong BOH capacity throughout the shift","Good BOH capacity maintained across the shift",
+    "Capacity BOH remained good for the duration of the shift","Good BOH capacity all shift",
+    "BOH capacity held up well throughout the shift","Consistent good BOH capacity across the shift"]));
   return out;
 }
 
+var ANSW_TEMPLATES = {
+  below:["ANSW presentations below daily predictions{nums}","ANSW presentations tracking below predictions{nums}",
+    "Ambulance presentations below predicted levels{nums}","ANSW demand below predictions{nums}",
+    "Presentations via ANSW below daily predictions{nums}","ANSW presentations under predicted numbers{nums}",
+    "Below predicted ANSW presentations{nums}","ANSW presentations lower than predicted{nums}",
+    "ANSW presentations tracking under daily predictions{nums}","Daily ANSW predictions not reached{nums}"],
+  on_track:["ANSW presentations on track with predictions{nums}","ANSW presentations tracking on prediction{nums}",
+    "Ambulance presentations on track against predictions{nums}","ANSW demand on track with predicted levels{nums}",
+    "Presentations via ANSW on track{nums}","ANSW presentations in line with predictions{nums}",
+    "ANSW tracking to prediction{nums}","Daily ANSW predictions on track{nums}",
+    "ANSW presentations as predicted{nums}","Ambulance demand tracking as predicted{nums}"],
+  tracking:["ANSW presentations tracking to daily predictions{nums}","ANSW presentations tracking towards predictions{nums}",
+    "Ambulance presentations tracking to predicted levels{nums}","ANSW demand tracking to prediction{nums}",
+    "Presentations via ANSW tracking to predictions{nums}","ANSW tracking in line with daily predictions{nums}",
+    "Daily ANSW predictions tracking{nums}","ANSW presentations tracking as predicted{nums}",
+    "Ambulance presentations tracking to prediction{nums}","ANSW numbers tracking to daily predictions{nums}"],
+  met:["Daily ambulance predictions met{nums}","ANSW predictions met{nums}",
+    "Daily ANSW predictions reached{nums}","Ambulance presentations met predictions{nums}",
+    "ANSW presentations reached predicted levels{nums}","Predicted ANSW presentations met{nums}",
+    "Daily predictions for ANSW met{nums}","ANSW demand met daily predictions{nums}",
+    "Ambulance predictions achieved{nums}","ANSW presentations in line with daily predictions, met{nums}"],
+  exceeded:["Daily ambulance predictions already exceeded{nums}","ANSW predictions exceeded{nums}",
+    "Daily ANSW predictions surpassed{nums}","Ambulance presentations exceeded predictions{nums}",
+    "ANSW presentations above predicted levels{nums}","Predicted ANSW presentations exceeded{nums}",
+    "Daily predictions for ANSW already exceeded{nums}","ANSW demand exceeded daily predictions{nums}",
+    "Ambulance predictions surpassed{nums}","ANSW presentations tracking above predictions{nums}"],
+  well_exceeded:["Daily predicted presentations well exceeded{nums}","ANSW predictions well exceeded{nums}",
+    "Daily ANSW predictions well surpassed{nums}","Ambulance presentations well above predictions{nums}",
+    "ANSW presentations well above predicted levels{nums}","Predicted ANSW presentations well exceeded{nums}",
+    "Daily predictions for ANSW well exceeded{nums}","ANSW demand well exceeded daily predictions{nums}",
+    "Ambulance predictions significantly exceeded{nums}","ANSW presentations tracking well above predictions{nums}"],
+  high_influx:["High influxes of ANSW presentations{nums}","High ANSW influxes{nums}",
+    "Heavy influxes of ambulance presentations{nums}","Surges in ANSW presentations{nums}",
+    "High volumes of ANSW arrivals{nums}","Frequent ANSW influxes{nums}",
+    "ANSW presentations arriving in high influxes{nums}","Strong ANSW influxes across the shift{nums}",
+    "High ambulance influxes{nums}","Waves of ANSW presentations{nums}"]
+};
 function answSentence(site){
   var a = peek(site,"answ"); var out = [];
   var nums = (trim(a.inputs.actual) && trim(a.inputs.predicted))
     ? " (" + trim(a.inputs.actual) + "/" + trim(a.inputs.predicted) + ")" : "";
-  switch(a.value){
-    case "below": out.push(sentence("ANSW presentations below daily predictions" + nums)); break;
-    case "on_track": out.push(sentence("ANSW presentations on track with predictions" + nums)); break;
-    case "tracking": out.push(sentence("ANSW presentations tracking to daily predictions" + nums)); break;
-    case "met": out.push(sentence("Daily ambulance predictions met" + nums)); break;
-    case "exceeded": out.push(sentence("Daily ambulance predictions already exceeded" + nums)); break;
-    case "well_exceeded": out.push(sentence("Daily predicted presentations well exceeded" + nums)); break;
-    case "high_influx": out.push(sentence("High influxes of ANSW presentations" + nums)); break;
-    case "matrix_spike": out.push(sentence("Matrix spiked to " + (trim(iv(a,"matrix_spike","matrix"))||"high levels") +
-      (iv(a,"matrix_spike","matrix_time") ? " around " + trim(iv(a,"matrix_spike","matrix_time")) : ""))); break;
+  if(ANSW_TEMPLATES[a.value])
+    out.push(vt(site,"answ:"+a.value, ANSW_TEMPLATES[a.value], {nums:nums}));
+  else if(a.value==="matrix_spike"){
+    var mx = trim(iv(a,"matrix_spike","matrix"))||"high levels";
+    var mt = iv(a,"matrix_spike","matrix_time") ? " around " + trim(iv(a,"matrix_spike","matrix_time")) : "";
+    out.push(vt(site,"answ:matrix_spike",[
+      "Matrix spiked to {mx}{mt}","Matrix spiking to {mx}{mt}","Matrix reached {mx}{mt}",
+      "Matrix peaked at {mx}{mt}","Spike in matrix to {mx}{mt}","Matrix rose to {mx}{mt}",
+      "Matrix hitting {mx}{mt}","Matrix climbed to {mx}{mt}"], {mx:mx, mt:mt}));
   }
   if((a.modifiers||[]).indexOf("matrix_adj")>=0){
     var fromT = trim(iv(a,"matrix_adj","from_time"));
     var toT = trim(iv(a,"matrix_adj","to_time"));
-    var m = "Matrix adjustment implemented";
-    if(fromT && toT) m += " from " + fromT + " to " + toT;
-    else if(fromT) m += " from " + fromT;
-    else if(toT) m += " until " + toT;
+    var timePhrase = (fromT && toT) ? " from " + fromT + " to " + toT
+      : fromT ? " from " + fromT : toT ? " until " + toT : "";
+    var m = fill(vp(site,"answ:matrix_adj",[
+      "Matrix adjustment implemented{time}","Matrix adjustment put in place{time}",
+      "Matrix adjustment activated{time}","Matrix adjustment commenced{time}",
+      "Matrix adjustment introduced{time}","Matrix adjustment applied{time}",
+      "Adjustment to matrix implemented{time}","Matrix adjustment in place{time}",
+      "Matrix adjustment enacted{time}","Matrix adjustment brought in{time}"
+    ]), {time:timePhrase});
     var tFrom = trim(iv(a,"matrix_adj","threshold_from"));
     var tTo = trim(iv(a,"matrix_adj","threshold_to"));
     if(tFrom && tTo){
       var nFrom = parseFloat(tFrom), nTo = parseFloat(tTo);
-      if(!isNaN(nFrom) && !isNaN(nTo) && nTo!==nFrom)
-        m += ", " + (nTo<nFrom ? "reducing" : "increasing") +
-             " the threshold from " + tFrom + " to " + tTo;
+      if(!isNaN(nFrom) && !isNaN(nTo) && nTo!==nFrom){
+        var dir = nTo<nFrom ? "reducing" : "increasing";
+        var dirNoun = nTo<nFrom ? "reduction" : "increase";
+        m += vp(site,"answ:matrix_adj:threshold",[
+          ", " + dir + " the threshold from " + tFrom + " to " + tTo,
+          ", threshold " + dir.replace(/ing$/,"ed") + " from " + tFrom + " to " + tTo,
+          ", with the threshold " + dir.replace(/ing$/,"ed") + " " + tFrom + " to " + tTo,
+          ", a threshold " + dirNoun + " from " + tFrom + " to " + tTo,
+          ", threshold moving from " + tFrom + " to " + tTo]);
+      }
       else if(!isNaN(nFrom) && nTo===nFrom)
-        m += ", with the threshold unchanged at " + tTo;
+        m += vp(site,"answ:matrix_adj:threshold_same",[
+          ", with the threshold unchanged at " + tTo, ", threshold remaining at " + tTo,
+          ", threshold held at " + tTo]);
       else
         m += ", threshold from " + tFrom + " to " + tTo;
     } else if(tTo){
-      m += ", with the threshold set to " + tTo;
+      m += vp(site,"answ:matrix_adj:threshold_set",[
+        ", with the threshold set to " + tTo, ", threshold set at " + tTo,
+        ", with threshold adjusted to " + tTo]);
     }
     out.push(sentence(m));
   }
   return out;
 }
 
+var SSU_TEMPLATES = {
+  strong_use:["Strong utilisation of SSU to generate flow through ED","SSU strongly utilised to support flow through ED",
+    "Strong SSU utilisation supporting ED flow","SSU utilised strongly across the shift to generate flow",
+    "Strong use of SSU to maintain flow through ED","SSU used strongly to support offloads and flow",
+    "Strong utilisation of SSU throughout the shift","SSU strongly utilised this shift",
+    "Strong SSU use supported flow through ED","SSU utilisation strong, supporting flow out of ED"],
+  consistent_use:["Consistent utilisation of SSU throughout the shift","SSU utilised consistently across the shift",
+    "Consistent SSU use supported flow through ED","SSU used consistently throughout the shift",
+    "Consistent use of SSU across the shift","SSU utilisation consistent throughout",
+    "Steady utilisation of SSU across the shift","SSU consistently utilised to support flow",
+    "Consistent SSU utilisation maintained","SSU use consistent throughout the shift"],
+  capacity_throughout:["SSU capacity throughout the shift","SSU capacity maintained throughout the shift",
+    "Capacity in SSU across the whole shift","SSU capacity available all shift",
+    "SSU held capacity throughout","Capacity remained in SSU throughout the shift",
+    "SSU capacity sustained across the shift","Ongoing SSU capacity throughout the shift",
+    "SSU capacity present all shift","Capacity in SSU maintained all shift"],
+  good_capacity:["Good SSU capacity available","Good capacity in SSU","SSU capacity good",
+    "Good SSU capacity maintained","Capacity in SSU remained good","SSU holding good capacity",
+    "Good capacity available in SSU","SSU capacity remained good","Healthy SSU capacity available",
+    "Good SSU capacity across the shift"],
+  some_capacity:["Some SSU capacity heading into the night","Some capacity in SSU into the night",
+    "SSU holding some capacity overnight","Some SSU capacity remaining for the night",
+    "Capacity in SSU heading into night shift","SSU capacity available heading into the night",
+    "Some capacity remains in SSU overnight","SSU with some capacity into the night",
+    "Some SSU beds remaining overnight","Some SSU beds available overnight"],
+  swing:["Strong utilisation of SSU and its swing beds","SSU and swing beds strongly utilised",
+    "Strong use of SSU swing beds","Swing beds in SSU well utilised",
+    "SSU swing capacity strongly utilised","Strong utilisation of swing beds in SSU",
+    "SSU swing beds used strongly to support flow","SSU swing beds strongly utilised to support flow"],
+  minimal_nb:["Minimal NB patients in ED","Minimal NB numbers in the department",
+    "NB patients in ED minimal","Low NB numbers in ED","Minimal NB awaiting beds in ED",
+    "NB numbers kept minimal in ED","Few NB patients in ED","Minimal NB burden in the department"],
+  nb_waiting:["NB SSU patients waiting in acute pods awaiting SSU capacity",
+    "SSU NB patients held in acute pods awaiting SSU beds",
+    "NB patients for SSU waiting in acute pods","Acute pods holding NB SSU patients awaiting capacity",
+    "SSU-bound NB patients waiting in acute pods","NB SSU patients in acute pods pending SSU capacity",
+    "Waiting NB SSU patients in acute pods","Acute pod NB patients awaiting SSU capacity"],
+  clearout:["SSU clear-out, dropping to {count} patients{byTime}",
+    "SSU cleared out to {count} patients{byTime}",
+    "Good SSU clear-out, down to {count}{byTime}",
+    "SSU numbers reduced to {count} patients{byTime}",
+    "Clear-out in SSU to {count} patients{byTime}",
+    "SSU emptied down to {count} patients{byTime}",
+    "SSU clear-out achieved, {count} patients remaining{byTime}",
+    "SSU dropped to {count} patients{byTime}"],
+  direct_offloads:["Multiple direct offloads to SSU to improve offload times",
+    "Direct offloads to SSU utilised to support offload times",
+    "Multiple patients offloaded directly to SSU","Direct SSU offloads used throughout the shift",
+    "Offloads directed straight to SSU where possible","Several direct offloads into SSU",
+    "Direct offload pathway to SSU well utilised","Patients offloaded directly to SSU to aid flow"],
+  congested:["SSU congested at {count} patients","SSU congestion with {count} patients",
+    "SSU full at {count} patients","Congested SSU holding {count} patients",
+    "SSU at {count} patients and congested","SSU numbers high at {count} patients",
+    "SSU crowded at {count} patients","SSU sitting congested with {count} patients"],
+  sitting:["SSU sitting around {count} most of the afternoon with difficulty to utilise",
+    "SSU held around {count} most of the afternoon, difficult to utilise",
+    "SSU numbers around {count} through the afternoon with limited utilisation",
+    "SSU sitting at approximately {count}, hard to utilise most of the afternoon",
+    "Difficulty utilising SSU, sitting around {count} most of the afternoon",
+    "SSU around {count} patients most of the afternoon, utilisation difficult",
+    "SSU utilisation limited, numbers sitting around {count} through the afternoon",
+    "SSU remained around {count} most of the afternoon and difficult to use"],
+  under_used:["SSU under-utilised this shift","SSU under-used across the shift",
+    "Utilisation of SSU limited this shift","SSU not well utilised this shift",
+    "Low utilisation of SSU across the shift","SSU use below capacity this shift",
+    "SSU under-utilisation noted","Limited use made of SSU this shift"],
+  surge_overnight:["Ability to flex into SSU SURGE overnight if demand requires",
+    "SSU SURGE available to flex into overnight if required",
+    "Option to flex SSU SURGE overnight should demand require",
+    "Ability to open SSU SURGE overnight if demand requires",
+    "SSU SURGE flex available overnight if needed",
+    "Capacity to flex into SSU SURGE overnight if required",
+    "SSU SURGE can be flexed overnight if demand requires",
+    "Flex into SSU SURGE possible overnight if required"],
+  backfill:["Encouraged ED to backfill SSU where possible","ED encouraged to backfill SSU as able",
+    "Backfill of SSU encouraged where possible","ED prompted to backfill SSU beds where possible",
+    "SSU backfill encouraged throughout the shift","Encouragement for ED to backfill SSU where able",
+    "ED asked to backfill SSU where possible","Backfilling SSU encouraged to support flow"],
+  tbs_clearout:["Good clear-out in ED, reducing the TBS list from {from} to {to}",
+    "ED clear-out reduced TBS list from {from} to {to}",
+    "TBS list brought down from {from} to {to} with good ED clear-out",
+    "Good ED clearance, TBS reduced {from} to {to}",
+    "TBS clear-out in ED, {from} down to {to}",
+    "Strong clear-out in ED reducing TBS from {from} to {to}",
+    "ED cleared well, TBS list falling from {from} to {to}",
+    "TBS numbers reduced from {from} to {to} following ED clear-out"]
+};
 function ssuSentences(site){
   var a = peek(site,"ssu"); var out=[];
   (a.values||[]).forEach(function(v){
-    switch(v){
-      case "strong_use": out.push("Strong utilisation of SSU to generate flow through ED."); break;
-      case "consistent_use": out.push("Consistent utilisation of SSU throughout the shift."); break;
-      case "capacity_throughout": out.push("SSU capacity throughout the shift."); break;
-      case "good_capacity": out.push("Good SSU capacity available."); break;
-      case "some_capacity": out.push("Some SSU capacity heading into the night."); break;
-      case "swing": out.push("Strong utilisation of SSU and its swing beds."); break;
-      case "minimal_nb": out.push("Minimal NB patients in ED."); break;
-      case "nb_waiting": out.push("NB SSU patients waiting in acute pods awaiting SSU capacity."); break;
-      case "clearout": out.push(sentence("SSU clear-out, dropping to " + (trim(iv(a,"clearout","count"))||"low numbers") +
-        " patients" + (iv(a,"clearout","time") ? " by " + trim(iv(a,"clearout","time")) : ""))); break;
-      case "direct_offloads": out.push("Multiple direct offloads to SSU to improve offload times."); break;
-      case "congested": out.push(sentence("SSU congested at " + (trim(iv(a,"congested","count"))||"high numbers") + " patients")); break;
-      case "sitting": out.push(sentence("SSU sitting around " + (trim(iv(a,"sitting","count"))||"high numbers") +
-        " most of the afternoon with difficulty to utilise")); break;
-      case "under_used": out.push("SSU under-utilised this shift."); break;
-      case "surge_overnight": out.push("Ability to flex into SSU SURGE overnight if demand requires."); break;
-      case "backfill": out.push("Encouraged ED to backfill SSU where possible."); break;
-      case "tbs_clearout": out.push(sentence("Good clear-out in ED, reducing the TBS list from " +
-        (trim(iv(a,"tbs_clearout","from"))||"—") + " to " + (trim(iv(a,"tbs_clearout","to"))||"—"))); break;
-    }
+    if(!SSU_TEMPLATES[v]) return;
+    out.push(vt(site,"ssu:"+v, SSU_TEMPLATES[v], {
+      count: trim(iv(a,v,"count")) || (v==="clearout" ? "low numbers" : "high numbers"),
+      byTime: iv(a,v,"time") ? " by " + trim(iv(a,v,"time")) : "",
+      from: trim(iv(a,v,"from"))||"—", to: trim(iv(a,v,"to"))||"—"
+    }));
   });
   return out;
 }
 
+var BOH_TEMPLATES = {
+  good:["Good BOH capacity throughout the shift","BOH capacity remained good throughout the shift",
+    "Good capacity BOH across the shift","BOH capacity was good all shift",
+    "Strong BOH capacity throughout the shift","Good BOH capacity maintained across the shift",
+    "Capacity BOH remained good for the duration of the shift","Good BOH capacity all shift",
+    "BOH capacity held up well throughout the shift","Consistent good BOH capacity across the shift"],
+  support_flow:["BOH capacity able to support flow out of ED following sign-offs",
+    "Capacity BOH supported flow out of ED after sign-offs",
+    "BOH beds available to support ED flow following sign-offs",
+    "Flow out of ED supported by BOH capacity post sign-offs",
+    "BOH capacity sufficient to support flow following sign-offs",
+    "Ready BOH capacity supported movement out of ED after sign-offs",
+    "BOH able to receive from ED following sign-offs","Capacity BOH kept pace with ED flow after sign-offs",
+    "BOH capacity supported ED outflow following sign-offs","Sign-offs followed by BOH capacity to support flow"],
+  ready_beds:["Consistent ready beds for acute pods available throughout the shift",
+    "Ready beds consistently available for acute pods across the shift",
+    "Acute pods supported by consistent ready beds throughout",
+    "Ready bed availability consistent throughout the shift",
+    "Consistent supply of ready beds for acute pods","Ready beds available for acute pods all shift",
+    "Steady ready beds for acute pods throughout the shift","Ready beds maintained for acute pod demand across the shift"],
+  trickle:["Constant trickle of ready beds available to support flow out of ED",
+    "Ready beds trickling through to support ED flow","Steady trickle of ready beds supporting flow out of ED",
+    "Trickle of ready beds maintained to support ED outflow","Ready beds becoming available in a constant trickle",
+    "Ongoing trickle of ready beds for ED flow","Ready bed trickle supported flow out of ED",
+    "Beds trickling ready BOH to support ED flow","Constant flow of ready beds in small numbers supporting ED",
+    "Ready beds trickled through throughout the shift supporting flow"],
+  pods_empty:["Often multiple acute pod beds available and able to support offloads",
+    "Multiple acute pod beds frequently available to support offloads",
+    "Acute pods often holding empty beds, supporting offloads",
+    "Regular availability of acute pod beds supported offloads",
+    "Acute pod capacity frequently available for offloads","Often spare acute pod beds to support ambulance offloads",
+    "Multiple empty acute pod beds at times supporting offloads","Acute pods well placed to support offloads with beds available"],
+  good_all_areas:["Good acute, SSU and resus capacity for the majority of the shift",
+    "Acute, SSU and resus capacity good for most of the shift",
+    "Good capacity across acute, SSU and resus for the majority of shift",
+    "Capacity remained good in acute, SSU and resus most of the shift",
+    "Strong acute, SSU and resus capacity for much of the shift",
+    "Good capacity in all areas — acute, SSU and resus — majority of shift",
+    "Acute, SSU and resus all holding good capacity most of the shift",
+    "Majority of shift with good acute, SSU and resus capacity"],
+  limited:["Limited BOH capacity available to support flow out of ED",
+    "BOH capacity limited, impacting flow out of ED","Limited capacity BOH to support ED outflow",
+    "Capacity BOH restricted, limiting flow out of ED","BOH beds limited for ED flow",
+    "Limited BOH beds available to receive from ED","BOH capacity tight, constraining flow out of ED",
+    "Restricted BOH capacity available to support ED flow","Few BOH beds available to support flow out of ED",
+    "BOH capacity remained limited throughout"],
+  tight_from:["BOH capacity became very tight from {time}","BOH capacity very tight from {time}",
+    "Capacity BOH tightened significantly from {time}","BOH beds became very tight from {time}",
+    "From {time}, BOH capacity very tight","BOH capacity tightened from {time}",
+    "Very tight BOH capacity from {time}","BOH capacity under pressure from {time}"],
+  limited_night:["Limited BOH capacity heading into the night","BOH capacity limited into night shift",
+    "Limited capacity BOH overnight","BOH beds limited heading into the night",
+    "Capacity BOH tight heading into night shift","Limited BOH capacity for the night ahead",
+    "BOH capacity remains limited overnight","Few BOH beds heading into the night",
+    "Limited BOH capacity going into night shift","BOH capacity constrained heading into the night"],
+  minimal_net:["Minimal NET capacity heading into the night","NET capacity minimal into night shift",
+    "Minimal NET beds overnight","NET capacity very limited heading into the night",
+    "Little NET capacity for the night ahead","Minimal NET capacity remaining overnight",
+    "NET beds minimal heading into night shift","Very limited NET capacity overnight"],
+  some_net:["Some NET capacity overnight","Some NET beds available overnight",
+    "NET capacity available heading into the night","Some NET capacity heading into night shift",
+    "NET beds available overnight","Capacity in NET overnight","Some NET capacity remains for the night",
+    "NET capacity present overnight"],
+  exhausted:["BOH capacity exhausted","Capacity BOH exhausted","BOH beds exhausted",
+    "BOH capacity fully exhausted","No BOH capacity remaining","BOH capacity depleted",
+    "Capacity BOH completely exhausted","BOH beds fully utilised, capacity exhausted",
+    "Exhausted BOH capacity","BOH capacity exhausted across site"],
+  remaining:["BOH capacity remaining post current plans{countEq}{breakdown}",
+    "BOH beds remaining after current plans{countEq}{breakdown}",
+    "Capacity BOH remaining following current plans{countEq}{breakdown}",
+    "Remaining BOH capacity post plans{countEq}{breakdown}",
+    "BOH capacity left after current plans{countEq}{breakdown}",
+    "Post current plans, BOH capacity remaining{countEq}{breakdown}",
+    "BOH beds left post current plans{countEq}{breakdown}",
+    "Capacity remaining BOH after planned admissions{countEq}{breakdown}"],
+  near_exhausted:["BOH capacity near exhausted{countPhrase}{breakdown}",
+    "BOH capacity almost exhausted{countPhrase}{breakdown}",
+    "Capacity BOH nearing exhaustion{countPhrase}{breakdown}",
+    "BOH beds near exhausted{countPhrase}{breakdown}",
+    "BOH capacity close to exhausted{countPhrase}{breakdown}",
+    "Near exhaustion of BOH capacity{countPhrase}{breakdown}",
+    "BOH capacity almost depleted{countPhrase}{breakdown}",
+    "Capacity BOH nearly exhausted{countPhrase}{breakdown}"],
+  nil_remaining:["Nil beds remaining post current plans","No beds remaining after current plans",
+    "Nil BOH beds remaining post plans","Zero beds remaining following current plans",
+    "No capacity remaining post current plans","Nil capacity left after current plans",
+    "Beds remaining post current plans: nil","No BOH capacity remaining after plans",
+    "Nil beds left following current plans","Capacity post current plans nil"],
+  occ_low:["ED occupancy low{totalPhrase}","Occupancy in ED low{totalPhrase}",
+    "ED occupancy remained low{totalPhrase}","Low ED occupancy{totalPhrase}",
+    "Department occupancy low{totalPhrase}","ED numbers low{totalPhrase}",
+    "Occupancy low across ED{totalPhrase}","ED occupancy sitting low{totalPhrase}"],
+  occ_reasonable:["ED occupancy reasonable{totalPhrase}","Occupancy in ED reasonable{totalPhrase}",
+    "ED occupancy remained reasonable{totalPhrase}","Reasonable ED occupancy{totalPhrase}",
+    "Department occupancy reasonable{totalPhrase}","ED numbers reasonable{totalPhrase}",
+    "Occupancy reasonable across ED{totalPhrase}","ED occupancy sitting reasonable{totalPhrase}"],
+  occ_high:["ED occupancy high{totalPhrase}","Occupancy in ED high{totalPhrase}",
+    "ED occupancy remained high{totalPhrase}","High ED occupancy{totalPhrase}",
+    "Department occupancy high{totalPhrase}","ED numbers high{totalPhrase}",
+    "Occupancy high across ED{totalPhrase}","ED occupancy sitting high{totalPhrase}"]
+};
 function bohSentence(site){
   var a = peek(site,"boh"); if(!a.value) return [];
   var drivers = peek(site,"drivers").values||[];
   /* don't repeat BOH if it was already a driver / good-BOH sentence */
   if((a.value==="limited"||a.value==="exhausted") && drivers.indexOf("limited_boh")>=0) return [];
   if(a.value==="good" && drivers.indexOf("good_boh")>=0) return [];
-  switch(a.value){
-    case "good": return ["Good BOH capacity throughout the shift."];
-    case "support_flow": return ["BOH capacity able to support flow out of ED following sign-offs."];
-    case "ready_beds": return ["Consistent ready beds for acute pods available throughout the shift."];
-    case "trickle": return ["Constant trickle of ready beds available to support flow out of ED."];
-    case "pods_empty": return ["Often multiple acute pod beds available and able to support offloads."];
-    case "good_all_areas": return ["Good acute, SSU and resus capacity for the majority of the shift."];
-    case "limited": return ["Limited BOH capacity available to support flow out of ED."];
-    case "tight_from": return [sentence("BOH capacity became very tight from " + (trim(iv(a,"tight_from","time"))||"later in the shift"))];
-    case "limited_night": return ["Limited BOH capacity heading into the night."];
-    case "minimal_net": return ["Minimal NET capacity heading into the night."];
-    case "some_net": return ["Some NET capacity overnight."];
-    case "exhausted": return ["BOH capacity exhausted."];
-    case "remaining": return [sentence("BOH capacity remaining post current plans" +
-      (trim(iv(a,"remaining","count")) ? " = " + trim(iv(a,"remaining","count")) : "") +
-      (iv(a,"remaining","breakdown") ? " (" + trim(iv(a,"remaining","breakdown")) + ")" : ""))];
-    case "near_exhausted": return [sentence("BOH capacity near exhausted" +
-      (trim(iv(a,"near_exhausted","count")) ? " with x" + trim(iv(a,"near_exhausted","count")) + " beds remaining" : "") +
-      (iv(a,"near_exhausted","breakdown") ? " (" + trim(iv(a,"near_exhausted","breakdown")) + ")" : ""))];
-    case "nil_remaining": return ["Nil beds remaining post current plans."];
-    case "occ_low": case "occ_reasonable": case "occ_high": {
-      var level = a.value.replace("occ_","");
-      return [sentence("ED occupancy " + level +
-        (trim(iv(a,a.value,"total")) ? ", with up to " + trim(iv(a,a.value,"total")) + " in the department" : ""))];
-    }
-    default: return [];
-  }
+  if(!BOH_TEMPLATES[a.value]) return [];
+  return [vt(site,"boh:"+a.value, BOH_TEMPLATES[a.value], {
+    time: trim(iv(a,a.value,"time"))||"later in the shift",
+    countEq: trim(iv(a,a.value,"count")) ? " = " + trim(iv(a,a.value,"count")) : "",
+    countPhrase: trim(iv(a,a.value,"count")) ? " with x" + trim(iv(a,a.value,"count")) + " beds remaining" : "",
+    breakdown: iv(a,a.value,"breakdown") ? " (" + trim(iv(a,a.value,"breakdown")) + ")" : "",
+    totalPhrase: trim(iv(a,a.value,"total")) ? ", with up to " + trim(iv(a,a.value,"total")) + " in the department" : ""
+  })];
 }
 
-function dischargePhrase(v){
-  switch(v){
-    case "exceeded": return "exceeded";
-    case "met": return "met";
-    case "short": return "remain short of targets";
-    case "well_short": return "tracking well short of discharge targets";
-    case "close": return "tracking close to discharge targets";
-    case "short_close": return "tracking short but close to targets";
-    case "on_track_exceed": return "on track to exceed discharge targets";
-    case "improved_exceeding": return "improved from tracking short to exceeding targets";
-    case "improved": return "improved throughout the shift";
-    case "strong": return "strong across site";
-    case "low": return "low across site";
-    case "dropped_off": return "initially tracking to exceed, but dropped off";
-    case "late_exceeding": return "late, but exceeding target";
-    default: return "";
-  }
+/* Discharge phrase variants, designed to sit after "Discharges …" */
+var DISCHARGE_PHRASES = {
+  exceeded:["exceeded","surpassed"],
+  met:["met","achieved","reached","attained"],
+  short:["remain short of targets","are short of targets","tracking short of targets","fell short of targets","short of discharge targets"],
+  well_short:["tracking well short of discharge targets","remain well short of targets","well short of discharge targets","tracking significantly short of targets","falling well short of targets"],
+  close:["tracking close to discharge targets","close to discharge targets","nearing discharge targets","tracking near target","close to target"],
+  short_close:["tracking short but close to targets","short but close to discharge targets","just short of targets","tracking just short of target","slightly short of discharge targets"],
+  on_track_exceed:["on track to exceed discharge targets","tracking to exceed discharge targets","on course to exceed targets","set to exceed discharge targets","tracking above target trajectory"],
+  improved_exceeding:["improved from tracking short to exceeding targets","recovered from short to exceeding targets","improved through the shift to exceed targets","lifted from tracking short to above target","turned around from short to exceeding"],
+  improved:["improved throughout the shift","improving across the shift","lifted throughout the shift","improved as the shift progressed","strengthened throughout the shift"],
+  strong:["strong across site","strong site-wide","performing strongly across site","strong throughout the shift","robust across site"],
+  low:["low across site","low site-wide","poor across site","low throughout the shift","weak across site"],
+  dropped_off:["initially tracking to exceed, but dropped off","started tracking to exceed before dropping off","early tracking above target, then dropped off","initially strong before falling away","tracking to exceed early, dropping off later"],
+  late_exceeding:["late, but exceeding target","late to target, now exceeding","delayed but exceeding target","late discharges, targets now exceeded","slow start, now exceeding target"]
+};
+function dischargePhrase(site, v, keySuffix){
+  var arr = DISCHARGE_PHRASES[v];
+  return arr ? vp(site,"discharges:phrase:"+v+(keySuffix||""), arr) : "";
 }
+/* Site-only discharge sentences — 10 phrasings for the common picks */
+var DISCHARGE_SITE_TEMPLATES = {
+  exceeded:["Discharge targets exceeded{extra}","Discharges exceeded targets across site{extra}",
+    "Strong discharge performance, targets exceeded{extra}","Site discharges tracking above target{extra}",
+    "Discharge targets surpassed{extra}","Site discharge targets exceeded{extra}",
+    "Discharges above target across site{extra}","Discharge performance exceeded targets{extra}",
+    "Targets for discharges exceeded site-wide{extra}","Site exceeded discharge targets{extra}"],
+  met:["Discharge targets met{extra}","Discharges met targets across site{extra}",
+    "Site discharge targets achieved{extra}","Discharges on target across site{extra}",
+    "Discharge targets reached{extra}","Site met discharge targets{extra}",
+    "Discharge performance met targets{extra}","Targets for discharges met site-wide{extra}",
+    "Discharges achieved target across site{extra}","Site discharges tracking on target{extra}"],
+  short:["Discharges remain short of targets{extra}","Discharge targets not met, remaining short{extra}",
+    "Site discharges short of target{extra}","Discharges tracking short of targets{extra}",
+    "Discharge performance short of target{extra}","Site fell short of discharge targets{extra}",
+    "Discharges below target across site{extra}","Discharge targets remain unmet{extra}",
+    "Site discharges remain under target{extra}","Short of discharge targets across site{extra}"],
+  well_short:["Discharges tracking well short of targets{extra}","Site discharges well short of target{extra}",
+    "Discharge performance well below target{extra}","Discharges remain well short of discharge targets{extra}",
+    "Well short of discharge targets across site{extra}","Site tracking significantly short on discharges{extra}",
+    "Discharge targets well unmet{extra}","Discharges falling well short of targets{extra}"],
+  close:["Discharges tracking close to targets{extra}","Site discharges close to target{extra}",
+    "Discharge performance nearing target{extra}","Discharges close to discharge targets{extra}",
+    "Nearly at discharge target across site{extra}","Site tracking near discharge target{extra}",
+    "Discharges approaching target{extra}","Close to discharge targets site-wide{extra}"],
+  short_close:["Discharges tracking short but close to targets{extra}","Site discharges just short of target{extra}",
+    "Discharges slightly short of discharge targets{extra}","Short but close on discharge targets{extra}",
+    "Site just under discharge target{extra}","Discharges near target but remaining short{extra}"],
+  on_track_exceed:["Discharges on track to exceed targets{extra}","Site discharges tracking to exceed target{extra}",
+    "Discharge performance on course to exceed targets{extra}","Discharges set to exceed discharge targets{extra}",
+    "Site on track to surpass discharge targets{extra}","Discharges tracking above target trajectory{extra}",
+    "On track to exceed discharge targets across site{extra}","Site discharges heading to exceed target{extra}"],
+  improved_exceeding:["Discharges improved from tracking short to exceeding targets{extra}",
+    "Discharge performance recovered from short to exceeding targets{extra}",
+    "Site discharges lifted from short to above target{extra}",
+    "Discharges turned around from short to exceeding{extra}",
+    "Improved discharge performance, now exceeding targets{extra}",
+    "Site discharges improved through the shift to exceed target{extra}"],
+  improved:["Discharge performance improved throughout the shift{extra}",
+    "Discharges improved across the shift{extra}","Site discharge performance lifted throughout the shift{extra}",
+    "Discharges improving as the shift progressed{extra}","Improved discharges across site{extra}",
+    "Discharge numbers strengthened throughout the shift{extra}","Site discharges improved steadily{extra}",
+    "Discharges picked up throughout the shift{extra}"],
+  strong:["Strong discharge performance across site{extra}","Strong discharges across site{extra}",
+    "Discharge performance strong site-wide{extra}","Strong site discharge performance{extra}",
+    "Discharges strong throughout the shift{extra}","Robust discharge performance across site{extra}",
+    "Strong discharge numbers across site{extra}","Site discharges performing strongly{extra}",
+    "Strong performance on discharges site-wide{extra}","Discharges remained strong across site{extra}"],
+  low:["Low discharge performance across site{extra}","Low discharges across site{extra}",
+    "Discharge performance low site-wide{extra}","Poor discharge performance across site{extra}",
+    "Discharges low throughout the shift{extra}","Weak discharge performance across site{extra}",
+    "Low discharge numbers across site{extra}","Site discharges performing poorly{extra}",
+    "Low performance on discharges site-wide{extra}","Discharges remained low across site{extra}"],
+  dropped_off:["Discharges initially tracking to exceed, but dropped off{extra}",
+    "Discharge performance started above target before dropping off{extra}",
+    "Site discharges tracked to exceed early, then fell away{extra}",
+    "Discharges dropped off after initially tracking to exceed{extra}",
+    "Early discharge tracking strong, dropping off later{extra}",
+    "Site discharges fell away after a strong start{extra}"],
+  late_exceeding:["Discharges late, but exceeding target{extra}",
+    "Discharge performance late to target, now exceeding{extra}",
+    "Site discharges delayed but now above target{extra}",
+    "Late discharges, targets now exceeded{extra}",
+    "Discharges slow to start, now exceeding target{extra}",
+    "Site discharges exceeding target despite a late start{extra}"]
+};
 function dischargeSentence(site){
   /* one screen: site pick in value, ED-accessible pick in ed */
   var a = peek(site,"discharges");
@@ -1265,47 +1758,93 @@ function dischargeSentence(site){
 
   var edPick = a.ed || null;
   var edVal = (edPick==="same") ? a.value : edPick;
-  var edPhrase = dischargePhrase(edVal);
+  var edPhrase = dischargePhrase(site, edVal, ":ed");
 
-  function clause(v, where, withExtra){
-    var phrase = dischargePhrase(v);
+  function clause(v, where, subject, withExtra, keySuffix){
+    var phrase = dischargePhrase(site, v, keySuffix);
+    var ex = withExtra ? extra : "";
     if(v==="exceeded" || v==="met")
-      return "Discharge targets " + phrase + (withExtra ? extra : "") + " for " + where;
-    if(v==="strong") return "Strong discharge performance for " + where;
-    if(v==="low") return "Low discharge performance for " + where;
-    return "Discharges " + phrase + (withExtra ? extra : "") + " for " + where;
+      return fill(vp(site,"discharges:clause:targets"+(keySuffix||""),[
+        "Discharge targets {phrase}{extra} for {where}",
+        "Discharges {phrase} targets{extra} for {where}",
+        "{subject} {phrase} targets{extra}",
+        "Targets {phrase}{extra} for {where} discharges",
+        "Discharge targets {phrase}{extra} in {where}",
+        "{subject} {phrase} target{extra}"
+      ]), {phrase:phrase, extra:ex, where:where, subject:subject});
+    if(v==="strong" || v==="low")
+      return fill(vp(site,"discharges:clause:"+v+(keySuffix||""),[
+        (v==="strong"?"Strong":"Low") + " discharge performance for {where}{extra}",
+        "Discharges " + v + " for {where}{extra}",
+        "{subject} " + (v==="strong"?"performing strongly":"performing poorly") + "{extra}",
+        "Discharge performance " + v + " in {where}{extra}"
+      ]), {extra:ex, where:where, subject:subject});
+    return fill(vp(site,"discharges:clause:phrase"+(keySuffix||""),[
+      "Discharges {phrase}{extra} for {where}",
+      "{subject} {phrase}{extra}",
+      "Discharge performance: {phrase}{extra} for {where}",
+      "Discharges in {where} {phrase}{extra}"
+    ]), {phrase:phrase, extra:ex, where:where, subject:subject});
+  }
+  function lowerFirst(s){
+    /* keep acronyms (ED-accessible) intact */
+    if(/^[A-Z][A-Z]/.test(s)) return s;
+    return s.charAt(0).toLowerCase() + s.slice(1);
   }
 
   if(a.value && !(driverSaidDischarges && siteShortish)){
     if(edPick && edPick!=="same" && edVal!==a.value && edPhrase){
-      var siteClause = clause(a.value, "site", true);
-      var edClause = clause(edVal, "ED-accessible wards", false);
+      var siteClause = clause(a.value, "site", "Site discharges", true, ":site");
+      var edClause = clause(edVal, "ED-accessible wards", "ED-accessible ward discharges", false, ":ed");
       /* good ED news first when site is short, as Jordan worded it */
       if((edVal==="exceeded"||edVal==="met") && siteShortish)
-        return [sentence(edClause + ", remain short for site" + extra)];
-      return [sentence(siteClause + ", while " +
-        edClause.charAt(0).toLowerCase() + edClause.slice(1))];
+        return [vt(site,"discharges:ed_good_site_short",[
+          "Discharge targets {edPhrase} for ED-accessible wards, remain short for site{extra}",
+          "ED-accessible wards {edPhrase} discharge targets, site remaining short{extra}",
+          "Discharges {edPhrase} targets in ED-accessible wards, short across site{extra}",
+          "Strong ED-accessible discharges, targets {edPhrase}, with site remaining short{extra}",
+          "ED-accessible discharge targets {edPhrase}, site discharges short of target{extra}",
+          "Targets {edPhrase} for ED-accessible wards while site remains short{extra}",
+          "ED-accessible wards {edPhrase} target, site short{extra}",
+          "Discharges {edPhrase} target in ED-accessible areas, remaining short site-wide{extra}",
+          "ED-accessible performance {edPhrase} target, site discharges short{extra}",
+          "Discharge targets {edPhrase} in ED-accessible wards; site remains short{extra}"
+        ], {edPhrase:edPhrase, extra:extra})];
+      var joiner = vp(site,"discharges:joiner",
+        [", while ", ", whereas ", "; ", ", with ", ". "]);
+      if(joiner===". ") return [sentence(siteClause), sentence(edClause)];
+      if(joiner===", with ")
+        return [sentence(siteClause + ", with " + lowerFirst(edClause))];
+      return [sentence(siteClause + joiner + lowerFirst(edClause))];
     }
-    if(a.value==="strong") return ["Strong discharge performance across site."];
-    if(a.value==="low") return ["Low discharge performance across site."];
-    if(a.value==="improved") return ["Discharge performance improved throughout the shift."];
-    if(edPick==="same"){
+    if(edPick==="same" && ["strong","low","improved"].indexOf(a.value)<0){
+      var phrase = dischargePhrase(site, a.value, ":both");
       if(a.value==="exceeded"||a.value==="met")
-        return [sentence("Discharge targets " + dischargePhrase(a.value) +
-          " for both site and ED-accessible wards" + extra)];
-      return [sentence("Discharges " + dischargePhrase(a.value) +
-        " for both site and ED-accessible wards" + extra)];
+        return [vt(site,"discharges:both:targets",[
+          "Discharge targets {phrase} for both site and ED-accessible wards{extra}",
+          "Site and ED-accessible discharges both {phrase} targets{extra}",
+          "Discharge targets {phrase} across site and ED-accessible wards{extra}",
+          "Discharges {phrase} targets for site and ED-accessible wards alike{extra}",
+          "Both site and ED-accessible wards {phrase} discharge targets{extra}",
+          "Targets {phrase} for site and ED-accessible discharges{extra}",
+          "Site discharges and ED-accessible wards both {phrase} target{extra}",
+          "Discharge performance {phrase} targets site-wide and in ED-accessible wards{extra}"
+        ], {phrase:phrase, extra:extra})];
+      return [vt(site,"discharges:both:phrase",[
+        "Discharges {phrase} for both site and ED-accessible wards{extra}",
+        "Site and ED-accessible discharges both {phrase}{extra}",
+        "Discharges {phrase} across site and ED-accessible wards{extra}",
+        "Discharge performance: {phrase} for site and ED-accessible wards alike{extra}",
+        "Both site and ED-accessible discharges {phrase}{extra}",
+        "Discharges in site and ED-accessible wards {phrase}{extra}"
+      ], {phrase:phrase, extra:extra})];
     }
-    if(a.value==="short")
-      return [sentence("Discharges remain short of targets" + extra)];
-    if(["well_short","close","on_track_exceed"].indexOf(a.value)>=0)
-      return [sentence(dischargePhrase(a.value) + extra)];
-    if(a.value==="exceeded"||a.value==="met")
-      return [sentence("Discharge targets " + dischargePhrase(a.value) + extra)];
-    return [sentence("Discharges " + dischargePhrase(a.value) + extra)];
+    if(DISCHARGE_SITE_TEMPLATES[a.value])
+      return [vt(site,"discharges:site:"+a.value, DISCHARGE_SITE_TEMPLATES[a.value], {extra:extra})];
+    return [sentence("Discharges " + dischargePhrase(site,a.value,":site") + extra)];
   }
   if(edPick && edPick!=="same" && edPhrase)
-    return [sentence(clause(edVal, "ED-accessible wards", false))];
+    return [sentence(clause(edVal, "ED-accessible wards", "ED-accessible ward discharges", false, ":ed"))];
   return [];
 }
 
@@ -1320,9 +1859,22 @@ function surgeSentences(site){
     return ORDER.indexOf(x) - ORDER.indexOf(y); });
   picks.forEach(function(v){
     switch(v){
-      case "unchanged":
-        out.push(sentence("SURGE remains unchanged at " +
-          (trim(iv(a,v,"count"))||"—") + " across site")); break;
+      case "unchanged": {
+        var count = trim(iv(a,v,"count"))||"—";
+        out.push(vt(site,"surge:unchanged",[
+          "SURGE remains unchanged at {count} across site",
+          "SURGE unchanged at {count} across site",
+          "SURGE held at {count} across site",
+          "SURGE remains at {count} site-wide",
+          "SURGE steady at {count} across site",
+          "SURGE maintained at {count} across site",
+          "SURGE numbers unchanged, {count} across site",
+          "SURGE remains {count} across site",
+          "Site SURGE unchanged at {count}",
+          "SURGE capacity unchanged at {count} across site"
+        ], {count:count}));
+        break;
+      }
       case "increased":
       case "reduced": {
         /* a reduction/increase in an area, not a closure:
@@ -1335,72 +1887,164 @@ function surgeSentences(site){
         if(v==="increased" && !when && trim(iv(a,v,"time"))){
           when = "by"; whenTime = trim(iv(a,v,"time"));
         }
-        var change = "SURGE " + v +
-          (when==="overnight" ? " overnight" : when==="evening" ? " this evening" : "") +
-          (where ? " in " + where : "") +
-          (trim(iv(a,v,"from")) ? " from " + trim(iv(a,v,"from")) : "") +
-          " to " + (trim(iv(a,v,"to"))||"—");
-        if(when==="from_time" && whenTime) change += " from " + whenTime;
-        else if(when==="by" && whenTime) change += " by " + whenTime;
-        else if(!where) change += " across site";
-        out.push(sentence(change));
+        var map = {
+          verb: v, noun: v==="reduced" ? "Reduction" : "Increase",
+          when: when==="overnight" ? " overnight" : when==="evening" ? " this evening" : "",
+          where: where ? " in " + where : "",
+          fromTo: (trim(iv(a,v,"from")) ? " from " + trim(iv(a,v,"from")) : "") +
+                  " to " + (trim(iv(a,v,"to"))||"—"),
+          timeSuffix: (when==="from_time" && whenTime) ? " from " + whenTime
+                    : (when==="by" && whenTime) ? " by " + whenTime : "",
+          siteSuffix: (!where && !((when==="from_time"||when==="by") && whenTime)) ? " across site" : ""
+        };
+        out.push(vt(site,"surge:"+v,[
+          "SURGE {verb}{when}{where}{fromTo}{timeSuffix}{siteSuffix}",
+          "SURGE was {verb}{when}{where}{fromTo}{timeSuffix}{siteSuffix}",
+          "{noun} in SURGE{when}{where}{fromTo}{timeSuffix}{siteSuffix}",
+          "SURGE{where} {verb}{when}{fromTo}{timeSuffix}{siteSuffix}",
+          "{noun} to SURGE{where}{when}{fromTo}{timeSuffix}{siteSuffix}",
+          "SURGE numbers {verb}{when}{where}{fromTo}{timeSuffix}{siteSuffix}",
+          "SURGE capacity {verb}{when}{where}{fromTo}{timeSuffix}{siteSuffix}",
+          "SURGE beds {verb}{when}{where}{fromTo}{timeSuffix}{siteSuffix}",
+          "SURGE{when} {verb}{where}{fromTo}{timeSuffix}{siteSuffix}",
+          "SURGE has been {verb}{when}{where}{fromTo}{timeSuffix}{siteSuffix}"
+        ], map));
         break;
       }
       case "flexed":
-        out.push(sentence("SURGE flexed in " + (trim(iv(a,v,"ward"))||"ward") +
-          " from " + (trim(iv(a,v,"from"))||"—") + " to " + (trim(iv(a,v,"to"))||"—") +
-          " overnight to support demand")); break;
-      case "ward_opened":
-        out.push(sentence((trim(iv(a,v,"ward"))||"Ward") + " SURGE opened" +
-          (trim(iv(a,v,"count")) ? " to " + trim(iv(a,v,"count")) + " beds" : "") +
-          (trim(iv(a,v,"time")) ? " from " + trim(iv(a,v,"time")) : "") +
-          " to support ongoing demand" +
-          (iv(a,v,"gtgs")==="tomorrow" ? ", with GTGS for tomorrow" : ""))); break;
+        out.push(vt(site,"surge:flexed",[
+          "SURGE flexed in {ward} from {from} to {to} overnight to support demand",
+          "{ward} SURGE flexed from {from} to {to} overnight to support demand",
+          "Flexed SURGE in {ward}, {from} to {to}, overnight to support demand",
+          "SURGE in {ward} flexed {from} to {to} overnight supporting demand",
+          "{ward} flexed SURGE from {from} to {to} overnight if demand requires",
+          "SURGE capacity in {ward} flexed from {from} to {to} overnight",
+          "Flexing of {ward} SURGE from {from} to {to} overnight to support demand",
+          "SURGE beds in {ward} flexed {from} to {to} overnight to support demand"
+        ], {ward:trim(iv(a,v,"ward"))||"ward", from:trim(iv(a,v,"from"))||"—", to:trim(iv(a,v,"to"))||"—"}));
+        break;
+      case "ward_opened": {
+        var oWard = trim(iv(a,v,"ward"))||"Ward";
+        var oCount = trim(iv(a,v,"count")) ? " to " + trim(iv(a,v,"count")) + " beds" : "";
+        var oTime = trim(iv(a,v,"time")) ? " from " + trim(iv(a,v,"time")) : "";
+        var oGtgs = iv(a,v,"gtgs")==="tomorrow" ? ", with GTGS for tomorrow" : "";
+        out.push(vt(site,"surge:ward_opened",[
+          "{ward} SURGE opened{count}{time} to support ongoing demand{gtgs}",
+          "SURGE opened in {ward}{count}{time} to support ongoing demand{gtgs}",
+          "Opened {ward} SURGE{count}{time} supporting ongoing demand{gtgs}",
+          "{ward} opened as SURGE{count}{time} to support demand{gtgs}",
+          "SURGE capacity opened in {ward}{count}{time} for ongoing demand{gtgs}",
+          "{ward} SURGE brought online{count}{time} to support ongoing demand{gtgs}",
+          "Opening of {ward} SURGE{count}{time} to support ongoing demand{gtgs}",
+          "SURGE beds opened in {ward}{count}{time} supporting demand{gtgs}"
+        ], {ward:oWard, count:oCount, time:oTime, gtgs:oGtgs}));
+        break;
+      }
       case "ward_closed": {
         var behind = { discharges:"discharges", transfers:"transfers out",
           both:"discharges and transfers out" }[iv(a,v,"behind")] || "";
-        out.push(sentence("SURGE closed in " + (trim(iv(a,v,"ward"))||"ward") +
-          (trim(iv(a,v,"time")) ? " from " + trim(iv(a,v,"time")) : "") +
-          (behind ? " behind " + behind : "")));
+        out.push(vt(site,"surge:ward_closed",[
+          "SURGE closed in {ward}{time}{behindPhrase}",
+          "{ward} SURGE closed{time}{behindPhrase}",
+          "Closed SURGE in {ward}{time}{behindPhrase}",
+          "SURGE in {ward} closed down{time}{behindPhrase}",
+          "Closure of {ward} SURGE{time}{behindPhrase}",
+          "{ward} SURGE shut{time}{behindPhrase}",
+          "SURGE beds in {ward} closed{time}{behindPhrase}",
+          "SURGE capacity in {ward} closed{time}{behindPhrase}"
+        ], {ward:trim(iv(a,v,"ward"))||"ward",
+            time:trim(iv(a,v,"time")) ? " from " + trim(iv(a,v,"time")) : "",
+            behindPhrase:behind ? " behind " + behind : ""}));
         break;
       }
       case "unable_reduce": {
         var reasons = { ed_demand:"ongoing ED demand", boh:"limited BOH capacity",
           staffing:"staffing", acuity:"high acuity" };
         var reason = trim(iv(a,v,"reason_text")) || reasons[iv(a,v,"reason")] || "ongoing demand";
-        out.push(sentence("SURGE unable to be reduced as previously planned due to " + reason));
+        out.push(vt(site,"surge:unable_reduce",[
+          "SURGE unable to be reduced as previously planned due to {reason}",
+          "Unable to reduce SURGE as planned due to {reason}",
+          "Planned SURGE reduction unable to proceed due to {reason}",
+          "SURGE reduction not possible as previously planned, secondary to {reason}",
+          "Unable to bring SURGE down as planned due to {reason}",
+          "SURGE remains unable to reduce due to {reason}",
+          "Planned reduction in SURGE deferred due to {reason}",
+          "SURGE could not be reduced as previously planned due to {reason}"
+        ], {reason:reason}));
         break;
       }
       case "flex_overnight": {
-        var count = trim(iv(a,v,"count")), ward = trim(iv(a,v,"ward"));
-        if(count && ward)
-          out.push(sentence("Ability to flex a further " + count + " SURGE beds in " +
-            ward + " overnight if demand requires"));
-        else if(count)
-          out.push(sentence("Ability to flex a further " + count +
-            " SURGE beds overnight if demand requires"));
-        else if(ward)
-          out.push(sentence("Ability to flex SURGE in " + ward +
-            " overnight if demand requires"));
-        else
-          out.push("Ability to flex SURGE overnight if demand requires.");
+        var fCount = trim(iv(a,v,"count")), fWard = trim(iv(a,v,"ward"));
+        var object = fCount ? "a further " + fCount + " SURGE beds" : "SURGE";
+        var wardPhrase = fWard ? " in " + fWard : "";
+        out.push(vt(site,"surge:flex_overnight",[
+          "Ability to flex {object}{ward} overnight if demand requires",
+          "Option to flex {object}{ward} overnight if required",
+          "Ability to increase {object}{ward} overnight should demand require",
+          "Flex of {object}{ward} possible overnight if demand requires",
+          "Capacity to flex {object}{ward} overnight if needed",
+          "{objectCap}{ward} can be flexed overnight if demand requires",
+          "Ability to open {object}{ward} overnight if demand requires",
+          "Flexing {object}{ward} overnight available if required",
+          "Further flex of {object}{ward} possible overnight should demand require",
+          "Ability to flex {object}{ward} overnight if required"
+        ], {object:object, ward:wardPhrase,
+            objectCap:object.charAt(0).toUpperCase() + object.slice(1)}));
         break;
       }
-      case "all_closed": out.push("All SURGE closed."); break;
+      case "all_closed":
+        out.push(vt(site,"surge:all_closed",[
+          "All SURGE closed","SURGE fully closed","All SURGE beds closed",
+          "SURGE closed across site","Nil SURGE open","All SURGE capacity closed",
+          "SURGE completely closed","No SURGE beds open"]));
+        break;
       case "unable_open_staffing":
-        out.push("Unable to open further SURGE due to staffing."); break;
+        out.push(vt(site,"surge:unable_open_staffing",[
+          "Unable to open further SURGE due to staffing",
+          "Further SURGE unable to open secondary to staffing",
+          "Staffing preventing further SURGE opening",
+          "Unable to expand SURGE due to staffing constraints",
+          "No further SURGE able to open due to staffing",
+          "Further SURGE opening not possible due to staffing"]));
+        break;
       case "kept_open":
-        out.push(sentence((trim(iv(a,v,"ward")) ? trim(iv(a,v,"ward")) + " SURGE" : "SURGE") +
-          " kept open overnight")); break;
+        out.push(vt(site,"surge:kept_open",[
+          "{subject} kept open overnight","{subject} remaining open overnight",
+          "{subject} held open overnight","{subject} stayed open overnight",
+          "{subject} kept open through the night","{subject} maintained open overnight"],
+          {subject:trim(iv(a,v,"ward")) ? trim(iv(a,v,"ward")) + " SURGE" : "SURGE"}));
+        break;
       case "left_open":
-        out.push(sentence((trim(iv(a,v,"ward")) ? trim(iv(a,v,"ward")) + " SURGE" : "SURGE") +
-          " left open to support ongoing demand")); break;
+        out.push(vt(site,"surge:left_open",[
+          "{subject} left open to support ongoing demand",
+          "{subject} remaining open to support ongoing demand",
+          "{subject} held open supporting ongoing demand",
+          "{subject} kept open for ongoing demand",
+          "{subject} left open supporting demand",
+          "{subject} maintained open to support demand"],
+          {subject:trim(iv(a,v,"ward")) ? trim(iv(a,v,"ward")) + " SURGE" : "SURGE"}));
+        break;
       case "closure_cancelled":
-        out.push(sentence(trim(iv(a,v,"ward"))
-          ? "Plan to close " + trim(iv(a,v,"ward")) + " SURGE cancelled due to ongoing demand"
-          : "Planned SURGE closure cancelled due to ongoing demand")); break;
+        out.push(vt(site,"surge:closure_cancelled",[
+          "{plan} cancelled due to ongoing demand",
+          "{plan} called off secondary to ongoing demand",
+          "{plan} deferred due to ongoing demand",
+          "{plan} not proceeding due to ongoing demand",
+          "{plan} abandoned due to ongoing demand",
+          "{plan} reversed due to ongoing demand"],
+          {plan:trim(iv(a,v,"ward"))
+            ? "Plan to close " + trim(iv(a,v,"ward")) + " SURGE"
+            : "Planned SURGE closure"}));
+        break;
       case "trolley_bay":
-        out.push("Trolley bay set up to support offloads, to be decanted as beds become available."); break;
+        out.push(vt(site,"surge:trolley_bay",[
+          "Trolley bay set up to support offloads, to be decanted as beds become available",
+          "Trolley bay established supporting offloads, decanting as beds become available",
+          "Trolley bay in place to support offloads, to decant as capacity allows",
+          "Trolley bay opened to support offloads, patients to be decanted as beds free up",
+          "Trolley bay utilised for offloads, decanting as beds become available",
+          "Trolley bay running to support offloads, to be decanted as beds available"]));
+        break;
     }
   });
   return out;
@@ -1413,13 +2057,34 @@ function cappedParts(site){
   var ORDER = ["none","capped","filled_tomorrow","uncapped"];
   (a.values||[]).slice().sort(function(x,y){ return ORDER.indexOf(x)-ORDER.indexOf(y); })
   .forEach(function(v){
-    if(v==="none") out.push({text:"Nil beds capped", combine:false});
-    if(v==="capped") out.push({combine:true, text:
-      (trim(iv(a,"capped","count"))||"—") + " beds CAPPED" +
-      (trim(iv(a,"capped","wards")) ? " in " + trim(iv(a,"capped","wards")) : " across site")});
-    if(v==="filled_tomorrow") out.push({text:"Capped beds filled with tomorrow's DCs", combine:false});
-    if(v==="uncapped") out.push({combine:false, text:"Beds uncapped due to being fully staffed" +
-      (trim(iv(a,"uncapped","wards")) ? " in " + trim(iv(a,"uncapped","wards")) : "")});
+    if(v==="none") out.push({combine:false, text:vp(site,"capped:none",[
+      "Nil beds capped","No beds capped","Nil CAPPED beds","No CAPPED beds across site",
+      "Beds capped: nil","Nil capped capacity","No beds currently capped","Zero beds capped"])});
+    if(v==="capped"){
+      var cCount = trim(iv(a,"capped","count"))||"—";
+      var cWhere = trim(iv(a,"capped","wards")) ? " in " + trim(iv(a,"capped","wards")) : " across site";
+      out.push({combine:true, text:fill(vp(site,"capped:capped",[
+        "{count} beds CAPPED{where}","{count} CAPPED beds{where}",
+        "CAPPED beds totalling {count}{where}","{count} beds capped{where}",
+        "a total of {count} beds CAPPED{where}","CAPPED capacity of {count} beds{where}",
+        "{count} beds under CAPPED{where}","CAPPED beds x{count}{where}"
+      ]), {count:cCount, where:cWhere})});
+    }
+    if(v==="filled_tomorrow") out.push({combine:false, text:vp(site,"capped:filled_tomorrow",[
+      "Capped beds filled with tomorrow's DCs","CAPPED beds filled by tomorrow's discharges",
+      "Tomorrow's DCs filling capped beds","Capped capacity filled with tomorrow's DCs",
+      "CAPPED beds allocated to tomorrow's DCs","Tomorrow's discharges filling CAPPED beds"])});
+    if(v==="uncapped"){
+      var uWhere = trim(iv(a,"uncapped","wards")) ? " in " + trim(iv(a,"uncapped","wards")) : "";
+      out.push({combine:false, text:fill(vp(site,"capped:uncapped",[
+        "Beds uncapped due to being fully staffed{where}",
+        "Beds uncapped{where} as fully staffed",
+        "Uncapping of beds{where} due to full staffing",
+        "Beds released from CAPPED{where}, fully staffed",
+        "CAPPED beds uncapped{where} with full staffing",
+        "Beds uncapped{where} following full staffing"
+      ]), {where:uWhere})});
+    }
   });
   return out;
 }
@@ -1429,8 +2094,9 @@ function surgeAndCappedSentences(site){
   var out = surge.slice();
   capped.forEach(function(part){
     var first = out[0] || "";
-    if(part.combine && first && !/^(Ability|Unable)/.test(first)){
-      out[0] = first.replace(/\.$/,"") + ", with " + part.text + ".";
+    if(part.combine && first && !/^(Ability|Unable|Option|Flex|Capacity|Further)/.test(first)){
+      var joiner = vp(site,"capped:joiner",[", with ", ", alongside ", " — with ", ", including "]);
+      out[0] = first.replace(/\.$/,"") + joiner + part.text + ".";
     } else {
       out.push(sentence(part.text));
     }
@@ -1438,9 +2104,79 @@ function surgeAndCappedSentences(site){
   return out;
 }
 
+var STAFFING_TEMPLATES = {
+  even:["Site staffed evenly for night shift","Staffing even for night shift","Site staffing even overnight",
+    "Even staffing across site for the night","Staffing balanced for night shift","Site evenly staffed overnight",
+    "Night shift staffing even across site","Staffing at even levels for the night",
+    "Site staffed to even levels overnight","Even site staffing heading into the night"],
+  improved_even:["Staffing improved to even for night shift","Staffing recovered to even overnight",
+    "Site staffing improved to even for the night","Staffing now even following improvement",
+    "Improved staffing, now even for night shift","Staffing lifted to even overnight",
+    "Site staffing back to even for the night","Staffing improved, reaching even levels overnight",
+    "Night staffing improved to even","Staffing now balanced for night shift following improvement"],
+  remains_even:["Staffing remains even for night shift","Site staffing remains even overnight",
+    "Staffing still even for the night","Even staffing maintained for night shift",
+    "Site remains evenly staffed overnight","Staffing continues even into the night",
+    "Night shift staffing remains balanced","Staffing held even for night shift",
+    "Site staffing still balanced overnight","Even site staffing remains for the night"],
+  improved:["Staffing improved for night shift","Site staffing improved overnight",
+    "Improved staffing heading into the night","Staffing lifted for night shift",
+    "Night staffing improved across site","Staffing position improved overnight",
+    "Site staffing in a better position for the night","Staffing recovered somewhat for night shift",
+    "Improved site staffing overnight","Staffing improved heading into night shift"],
+  improved_to:["Staffing improved to {total}{breakdown} overnight",
+    "Site staffing improved to {total}{breakdown} for the night",
+    "Staffing lifted to {total}{breakdown} overnight",
+    "Improved staffing position at {total}{breakdown} overnight",
+    "Staffing recovered to {total}{breakdown} for night shift",
+    "Site staffing now {total}{breakdown} following improvement overnight",
+    "Staffing improved, sitting at {total}{breakdown} overnight",
+    "Night staffing improved to {total}{breakdown}",
+    "Staffing position improved to {total}{breakdown} overnight",
+    "Overnight staffing improved to {total}{breakdown}"],
+  challenging:["Staffing remains challenging overnight at {total}{breakdown}",
+    "Challenging staffing overnight at {total}{breakdown}",
+    "Site staffing challenging for the night at {total}{breakdown}",
+    "Staffing remains difficult overnight at {total}{breakdown}",
+    "Challenging night staffing position at {total}{breakdown}",
+    "Staffing under pressure overnight at {total}{breakdown}",
+    "Site staffing remains challenging at {total}{breakdown} overnight",
+    "Difficult staffing overnight, {total}{breakdown}",
+    "Staffing challenging for night shift at {total}{breakdown}",
+    "Overnight staffing remains challenging at {total}{breakdown}"],
+  remains_short:["Staffing remains short on night shift","Site staffing remains short overnight",
+    "Staffing still short for the night","Short staffing continues into night shift",
+    "Site remains short staffed overnight","Staffing shortfalls remain overnight",
+    "Night staffing remains below requirements","Staffing continues short across site overnight",
+    "Site staffing still under overnight","Short site staffing heading into the night"],
+  ed_only:["ED staffing {ed} overnight","ED staffed {ed} for the night",
+    "ED staffing position {ed} overnight","Staffing in ED {ed} for night shift",
+    "ED nursing staffing {ed} overnight","ED staffing sitting at {ed} overnight"],
+  medical_shortages:["ED medical staff shortages{detailPhrase}, contributing to processing delays",
+    "Medical staffing shortages in ED{detailPhrase} impacting processing",
+    "ED medical shortages{detailPhrase} contributing to delays in processing",
+    "Shortages of ED medical staff{detailPhrase} affecting processing times",
+    "Medical staff shortfalls in ED{detailPhrase}, adding to processing delays",
+    "ED medical staffing gaps{detailPhrase} contributing to processing delays"],
+  improved_still_short:["Significant staffing shortages remain overnight, although much improved",
+    "Staffing much improved, although significant shortages remain overnight",
+    "Significant shortfalls remain overnight despite improvement",
+    "Staffing improved considerably, still significantly short overnight",
+    "Much improved staffing, remaining significantly short for the night",
+    "Overnight staffing still significantly short, albeit much improved"],
+  skill_mix:["Skill-mix challenges overnight","Skill-mix issues heading into the night",
+    "Challenging skill mix overnight","Skill-mix constraints for night shift",
+    "Overnight skill-mix difficulties","Skill mix remains challenging overnight"],
+  icu_deployed:["ICU staff deployed to ED to support SURGE","ICU staff redeployed to ED supporting SURGE",
+    "ICU nursing staff deployed into ED for SURGE support","ED supported by ICU staff deployed for SURGE",
+    "ICU staff moved to ED to support SURGE capacity","Deployment of ICU staff to ED to support SURGE"],
+  unable_surge:["Unable to consider further SURGE due to staffing",
+    "Further SURGE not possible due to staffing","Staffing preventing consideration of further SURGE",
+    "Unable to expand SURGE secondary to staffing","No further SURGE able to be considered due to staffing",
+    "Further SURGE ruled out by staffing constraints"]
+};
 function staffingSentence(site){
   var a = peek(site,"staffing"); if(!a.value) return [];
-  
   function breakdown(){
     var parts=[];
     if(trim(iv(a,a.value,"ed"))){
@@ -1451,66 +2187,150 @@ function staffingSentence(site){
       var ips = signed(iv(a,a.value,"ips"));
       parts.push(ips==="even" ? "IPS even" : ips + " IPS");
     }
-    return parts.length ? " (" + parts.join(" and ") + ")" : "";
+    if(!parts.length) return "";
+    var joined = parts.join(" and ");
+    return vp(site,"staffing:breakdown",[
+      " (" + joined + ")", " (" + parts.join(", ") + ")",
+      " (including " + joined + ")", " — " + joined]);
   }
-  switch(a.value){
-    case "even": return ["Site staffed evenly for night shift."];
-    case "improved_even": return ["Staffing improved to even for night shift."];
-    case "remains_even": return ["Staffing remains even for night shift."];
-    case "improved": return ["Staffing improved for night shift."];
-    case "improved_to": return [sentence(trim(iv(a,a.value,"total"))
-      ? "Staffing improved to " + signed(iv(a,a.value,"total")) + breakdown() + " overnight"
-      : "Staffing improved" + breakdown() + " overnight")];
-    case "challenging": return [sentence(trim(iv(a,a.value,"total"))
-      ? "Staffing remains challenging overnight at " + signed(iv(a,a.value,"total")) + breakdown()
-      : "Staffing remains challenging" + breakdown() + " overnight")];
-    case "remains_short": return ["Staffing remains short on night shift."];
-    case "ed_only": return trim(iv(a,a.value,"ed"))
-      ? [sentence("ED staffing " + signed(iv(a,a.value,"ed")) + " overnight")] : [];
-    case "medical_shortages": return [sentence("ED medical staff shortages" +
-      (iv(a,a.value,"detail") ? " (" + trim(iv(a,a.value,"detail")) + ")" : " across AM, PM and ND") + ", contributing to processing delays")];
-    case "improved_still_short": return ["Significant staffing shortages remain overnight, although much improved."];
-    case "skill_mix": return ["Skill-mix challenges overnight."];
-    case "icu_deployed": return ["ICU staff deployed to ED to support SURGE."];
-    case "unable_surge": return ["Unable to consider further SURGE due to staffing."];
-    default: return [];
+  if(!STAFFING_TEMPLATES[a.value]) return [];
+  if(a.value==="ed_only" && !trim(iv(a,a.value,"ed"))) return [];
+  var total = trim(iv(a,a.value,"total")) ? signed(iv(a,a.value,"total")) : "";
+  /* improved_to / challenging without a total read as the plain improvement /
+     challenge, as before */
+  if((a.value==="improved_to" || a.value==="challenging") && !total){
+    var plain = a.value==="improved_to"
+      ? ["Staffing improved{breakdown} overnight","Site staffing improved{breakdown} for the night",
+         "Improved staffing{breakdown} heading into the night","Staffing lifted{breakdown} overnight"]
+      : ["Staffing remains challenging{breakdown} overnight","Challenging staffing{breakdown} for the night",
+         "Site staffing challenging{breakdown} overnight","Staffing remains difficult{breakdown} overnight"];
+    return [vt(site,"staffing:"+a.value+":plain", plain, {breakdown:breakdown()})];
   }
+  return [vt(site,"staffing:"+a.value, STAFFING_TEMPLATES[a.value], {
+    total: total, breakdown: breakdown(),
+    ed: trim(iv(a,a.value,"ed")) ? signed(iv(a,a.value,"ed")) : "",
+    detailPhrase: iv(a,a.value,"detail") ? " (" + trim(iv(a,a.value,"detail")) + ")"
+                                         : " across AM, PM and ND"
+  })];
 }
 
+var EXTRA_TEMPLATES = {
+  pts_escalations:["Multiple PTS escalations and shuffling jobs to complete discharges",
+    "PTS escalations throughout, shuffling jobs to complete discharges",
+    "Multiple escalations with PTS, jobs shuffled to finish discharges",
+    "PTS jobs shuffled following multiple escalations to complete discharges",
+    "Repeated PTS escalations, shuffling work to complete discharges",
+    "Multiple PTS escalations requiring job shuffling for discharges"],
+  foh_safe:["Strong utilisation of FOH to support SAFE offloads and backflow",
+    "FOH strongly utilised supporting SAFE offloads and backflow",
+    "Strong FOH use to support SAFE offloads and backflow",
+    "FOH utilised well for SAFE offloads and backflow",
+    "Strong utilisation of front of house for SAFE offloads and backflow",
+    "FOH supporting SAFE offloads and backflow strongly"],
+  hotswaps:["HOTSWAPS utilised where possible","HOTSWAPS used where able",
+    "Utilisation of HOTSWAPS where possible","HOTSWAPS undertaken where possible",
+    "HOTSWAPS in use where possible","HOTSWAPS applied where able"],
+  comms_moh:["Regular COMMS with MOH and ANSW with updated plans",
+    "Ongoing COMMS with MOH and ANSW, plans updated regularly",
+    "Regular communication with MOH and ANSW regarding updated plans",
+    "COMMS maintained with MOH and ANSW with plan updates",
+    "Frequent COMMS with MOH / ANSW updating plans",
+    "Updated plans communicated regularly with MOH and ANSW"],
+  comms_pfcc:["Regular COMMS with site PFCC to expedite transfers and ready beds",
+    "Ongoing COMMS with PFCC expediting transfers and ready beds",
+    "Regular communication with site PFCC regarding transfers and ready beds",
+    "COMMS maintained with PFCC to expedite transfers and bed readiness",
+    "Frequent COMMS with site PFCC supporting transfers and ready beds",
+    "PFCC COMMS regular, expediting transfers and ready beds"],
+  transfers_out:["Transfers out supported flow","Transfers out of site supported flow",
+    "Outbound transfers supported ED flow","Flow supported by transfers out",
+    "Transfers out assisted flow through ED","Site transfers out supporting flow"],
+  trolley_overnight:["ED NUM happy to run a trolley bay overnight if required",
+    "ED NUM agreeable to trolley bay overnight if needed",
+    "Trolley bay overnight supported by ED NUM if required",
+    "ED NUM willing to run trolley bay overnight should demand require",
+    "Overnight trolley bay available with ED NUM support if required",
+    "ED NUM happy for trolley bay to run overnight if needed"],
+  icu_capacity:["ICU capacity {detail}","ICU capacity sitting at {detail}",
+    "ICU numbers {detail}","Capacity in ICU {detail}","ICU occupancy {detail}",
+    "ICU capacity reported {detail}"],
+  icu_available:["ICU capacity available all shift","ICU capacity remained available throughout the shift",
+    "Capacity available in ICU all shift","ICU beds available across the shift",
+    "ICU capacity available throughout","Available ICU capacity maintained all shift"],
+  stemi:["STEMI capacity available","STEMI bed capacity available","Capacity available for STEMI",
+    "STEMI capacity remained available","Available STEMI capacity","STEMI bed available"],
+  code_yellow:["Code Yellow continues","Code Yellow ongoing","Code Yellow remains in place",
+    "Continued Code Yellow","Code Yellow still active","Site remains in Code Yellow"],
+  code_stood_down:["Code {which} stood down{timePhrase}","Code {which} de-escalated{timePhrase}",
+    "Standing down of Code {which}{timePhrase}","Code {which} resolved and stood down{timePhrase}",
+    "Code {which} ceased{timePhrase}","Code {which} formally stood down{timePhrase}"],
+  huddle:["Huddle held with ED medical team and site execs",
+    "Huddle conducted with ED medical team and site executives",
+    "Site huddle held with ED medical team and execs",
+    "Huddle with ED medical team and site execs undertaken",
+    "Executive huddle held with ED medical team","Huddle held involving ED medical team and site execs"],
+  uber_health:["Uber Health utilised for {count} ED DCs","Uber Health used for {count} ED discharges",
+    "{count} ED DCs completed via Uber Health","Uber Health supported {count} ED DCs",
+    "Utilisation of Uber Health for {count} ED DCs","{count} ED discharges via Uber Health"],
+  one_to_one:["1:1 offloads with ANSW where possible","1:1 ANSW offloads utilised where able",
+    "One-to-one offloads with ANSW where possible","1:1 offload process used with ANSW where possible",
+    "ANSW 1:1 offloads where able","1:1 offloads undertaken with ANSW where possible"],
+  pts_crew_lost:["PTS crew lost to {where}, impacting discharges",
+    "PTS crew diverted to {where}, impacting discharge completion",
+    "Loss of PTS crew to {where} impacting discharges",
+    "PTS crew sent to {where}, affecting discharges",
+    "PTS capacity reduced with crew lost to {where}, impacting discharges",
+    "Crew lost to {where} from PTS, discharge impact noted"],
+  escalated_moh:["Escalated to MOH","Escalation to MOH undertaken","Matters escalated to MOH",
+    "Escalation made to MOH","Site escalated to MOH","Escalated through to MOH"],
+  nil_concierge:["Nil DC Concierge / nil ward RMO impacting DCs",
+    "No DC Concierge or ward RMO, impacting discharges",
+    "Nil concierge and nil ward RMO affecting DCs",
+    "Absence of DC Concierge / ward RMO impacting discharges",
+    "Nil DC Concierge / RMO support, DC impact noted",
+    "No ward RMO or DC Concierge available, impacting DCs"],
+  site_level:["Site {level}","Site status {level}","Current site status: {level}",
+    "Site escalation {level}","Site position {level}"],
+  moc:["Good utilisation of all MoC in ED to manage flow",
+    "All MoC in ED well utilised to manage flow",
+    "Strong utilisation of ED MoC to support flow",
+    "Good use of all models of care in ED managing flow",
+    "ED MoC utilised well to maintain flow","All MoC utilised in ED supporting flow management"],
+  longest_los:["Longest LOS in department {detail}","Longest length of stay in ED {detail}",
+    "Maximum LOS in department {detail}","Longest ED LOS {detail}",
+    "Department longest LOS {detail}","Longest stay in department {detail}"],
+  dc_queries:["DC queries falling off","Discharge queries falling off","DC queries dropping off",
+    "Falling DC query numbers","DC queries reducing","Discharge queries easing off"],
+  flow_meeting:["Discharges escalated with team leaders at the 15:00 flow meeting",
+    "Discharge escalation with team leaders at 15:00 flow meeting",
+    "Team leaders engaged on discharges at the 15:00 flow meeting",
+    "Discharges raised with team leaders during 15:00 flow meeting",
+    "15:00 flow meeting used to escalate discharges with team leaders",
+    "Discharge delays escalated at 15:00 flow meeting with team leaders"],
+  backflow:["Patients backflowed where possible to free up acute capacity to support offloads",
+    "Backflow utilised where possible freeing acute capacity for offloads",
+    "Patients moved via backflow where able to support offloads",
+    "Backflowing patients where possible to create acute capacity",
+    "Acute capacity freed through backflow where possible supporting offloads",
+    "Backflow of patients where possible assisted offload capacity"]
+};
 function extraSentences(site){
   var a = peek(site,"extras"); var out=[];
   (a.values||[]).forEach(function(v){
-    switch(v){
-      case "pts_escalations": out.push("Multiple PTS escalations and shuffling jobs to complete discharges."); break;
-      case "foh_safe": out.push("Strong utilisation of FOH to support SAFE offloads and backflow."); break;
-      case "hotswaps": out.push("HOTSWAPS utilised where possible."); break;
-      case "comms_moh": out.push("Regular COMMS with MOH and ANSW with updated plans."); break;
-      case "comms_pfcc": out.push("Regular COMMS with site PFCC to expedite transfers and ready beds."); break;
-      case "transfers_out": out.push("Transfers out supported flow."); break;
-      case "trolley_overnight": out.push("ED NUM happy to run a trolley bay overnight if required."); break;
-      case "icu_capacity": out.push(sentence("ICU capacity " + (trim(iv(a,v,"detail"))||"tight"))); break;
-      case "icu_available": out.push("ICU capacity available all shift."); break;
-      case "stemi": out.push("STEMI capacity available."); break;
-      case "code_yellow": out.push("Code Yellow continues."); break;
-      case "code_stood_down": out.push(sentence("Code " + (trim(iv(a,v,"which"))||"Yellow") + " stood down" +
-        (iv(a,v,"time") ? " at " + trim(iv(a,v,"time")) : ""))); break;
-      case "huddle": out.push("Huddle held with ED medical team and site execs."); break;
-      case "uber_health": out.push(sentence("Uber Health utilised for " + (trim(iv(a,v,"count"))||"several") + " ED DCs")); break;
-      case "one_to_one": out.push("1:1 offloads with ANSW where possible."); break;
-      case "pts_crew_lost": out.push(sentence("PTS crew lost to " + (trim(iv(a,v,"where"))||"Hunter") +
-        ", impacting discharges")); break;
-      case "escalated_moh": out.push("Escalated to MOH."); break;
-      case "nil_concierge": out.push("Nil DC Concierge / nil ward RMO impacting DCs."); break;
-      case "site_level": out.push(sentence("Site " + (trim(iv(a,v,"level"))||"level unchanged"))); break;
-      case "moc": out.push("Good utilisation of all MoC in ED to manage flow."); break;
-      case "longest_los": if(trim(iv(a,v,"detail"))) out.push(sentence("Longest LOS in department " + trim(iv(a,v,"detail")))); break;
-      case "dc_queries": out.push("DC queries falling off."); break;
-      case "flow_meeting": out.push("Discharges escalated with team leaders at the 15:00 flow meeting."); break;
-      case "backflow": out.push("Patients backflowed where possible to free up acute capacity to support offloads."); break;
-    }
+    if(!EXTRA_TEMPLATES[v]) return;
+    if(v==="longest_los" && !trim(iv(a,v,"detail"))) return;
+    out.push(vt(site,"extras:"+v, EXTRA_TEMPLATES[v], {
+      detail: trim(iv(a,v,"detail")) || "tight",
+      count: trim(iv(a,v,"count")) || "several",
+      where: trim(iv(a,v,"where")) || "Hunter",
+      which: trim(iv(a,v,"which")) || "Yellow",
+      timePhrase: iv(a,v,"time") ? " at " + trim(iv(a,v,"time")) : "",
+      level: trim(iv(a,v,"level")) || "level unchanged"
+    }));
   });
   return out;
 }
+
 
 function generate(site){
   var parts = []
@@ -1542,6 +2362,22 @@ function iv(a, optId, key){
 var $ = function(id){ return document.getElementById(id); };
 var SITE_NAMES = { gosford:"Gosford", wyong:"Wyong" };
 var toastTimer = null;
+/* Shuffle wording: re-rolls this site's phrasing seed. If the paragraph
+   was hand-edited, the first tap arms the button instead of silently
+   overwriting those edits; the second tap replaces them. */
+var shuffleArmed = false, shuffleTimer = null;
+function disarmShuffle(){
+  shuffleArmed = false;
+  if(shuffleTimer){ clearTimeout(shuffleTimer); shuffleTimer = null; }
+}
+function updateShuffleBtn(generated){
+  var btn = $("shuffleBtn"); if(!btn) return;
+  var edited = state.sites[state.site].edited;
+  var divergent = edited != null && edited !== (generated != null ? generated : generate(state.site));
+  if(shuffleArmed && !divergent) disarmShuffle();
+  btn.classList.toggle("armed", shuffleArmed);
+  btn.textContent = shuffleArmed ? "Tap again to replace your edits" : "↻ Shuffle wording";
+}
 function toast(msg){
   var t = $("toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toastTimer);
@@ -2075,6 +2911,7 @@ function renderSide(){
     finalEl.value = edited != null ? edited : generated;
   }
   $("editedNote").classList.toggle("show", edited != null && edited !== generated);
+  updateShuffleBtn(generated);
   showMissing(missingInputs(site));
 
   /* review list */
@@ -2134,7 +2971,7 @@ function copyText(text, label, fallbackEl){
 /* ---------- events ---------- */
 Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(tab){
   tab.addEventListener("click", function(){
-    disarmClear(); /* switching sites always disarms the Clear button */
+    disarmClear(); disarmShuffle(); /* switching sites disarms Clear + Shuffle */
     state.site = tab.getAttribute("data-site"); saveState(); renderAll();
   });
 });
@@ -2153,6 +2990,7 @@ $("skipBtn").addEventListener("click", function(){
 });
 $("nextBtn").addEventListener("click", advance);
 $("finalText").addEventListener("input", function(){
+  disarmShuffle();
   state.sites[state.site].edited = $("finalText").value;
   saveState();
   $("editedNote").classList.toggle("show",
@@ -2164,6 +3002,21 @@ $("previewToggle").addEventListener("click", function(){
 $("regenBtn").addEventListener("click", function(){
   state.sites[state.site].edited = null; saveState(); renderSide();
   toast("Reset to the generated paragraph.");
+});
+$("shuffleBtn").addEventListener("click", function(){
+  var st = siteState();
+  var divergent = st.edited != null && st.edited !== generate(state.site);
+  if(divergent && !shuffleArmed){
+    shuffleArmed = true;
+    updateShuffleBtn();
+    shuffleTimer = setTimeout(function(){ disarmShuffle(); updateShuffleBtn(); }, 2500);
+    return;
+  }
+  disarmShuffle();
+  st.wordingSeed = (st.wordingSeed || 0) + 1; /* every pick moves to its next phrasing */
+  st.edited = null;
+  saveState(); renderSide();
+  toast("Wording shuffled — same answers, different phrasing.");
 });
 $("copySiteBtn").addEventListener("click", function(){
   var missing = missingInputs(state.site);
@@ -2218,11 +3071,14 @@ $("clearBtn").addEventListener("click", function(){
     clearTimer = setTimeout(function(){ disarmClear(); updateClearBtn(); }, 2500);
     return;
   }
-  disarmClear();
+  disarmClear(); disarmShuffle();
   /* only this site: answers, hand-edited paragraph and saved draft go,
-     back to question 1; the other site is untouched */
+     back to question 1; the other site is untouched. The wording seed
+     advances so the next report reads freshly, not word-for-word. */
+  var prevSeed = siteState().wordingSeed || 0;
   state.sites[state.site] = blankSite();
   state.sites[state.site].surgeCappedMerged = true;
+  state.sites[state.site].wordingSeed = prevSeed + 1;
   saveState(); renderAll();
   window.scrollTo(0,0);
   toast(SITE_NAMES[state.site] + " cleared — fresh start.");
