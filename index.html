@@ -1,0 +1,2169 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Report Generator</title>
+<style>
+  :root{
+    --navy:#0b2a4a; --ink:#172b3a; --muted:#5b6b78; --line:#d7dee5;
+    --bg:#f4f7f9; --card:#ffffff; --gosford:#007a33; --gosford-soft:#e6f4ec;
+    --wyong:#7b2d8e; --wyong-soft:#f4eaf7; --accent:var(--gosford); --accent-soft:var(--gosford-soft);
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  body[data-site="wyong"]{--accent:var(--wyong);--accent-soft:var(--wyong-soft)}
+  .wrap{max-width:1180px;margin:0 auto;padding:16px 16px 32px}
+  header{margin:2px 0 10px}
+  h1{font-size:22px;line-height:1.15;margin:0;color:var(--navy);letter-spacing:-.01em}
+  .subtitle{margin:4px 0 0;color:var(--muted);font-size:14px}
+  /* Site tabs */
+  .site-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 8px;
+    border-bottom:2px solid var(--line);margin-bottom:12px}
+  .tabs{display:flex;gap:8px;flex:1 1 auto}
+  .clear-btn{margin-left:auto;margin-bottom:6px;padding:8px 14px;min-height:40px;font-size:14px}
+  .tab{appearance:none;border:0;background:none;cursor:pointer;font:inherit;
+    font-size:17px;font-weight:600;color:var(--muted);padding:10px 14px 9px;min-height:44px;
+    border-bottom:3px solid transparent;margin-bottom:-2px;display:flex;align-items:center;gap:9px}
+  .tab .dot{width:11px;height:11px;border-radius:50%;flex:none}
+  .tab[data-site="gosford"] .dot{background:var(--gosford)}
+  .tab[data-site="wyong"] .dot{background:var(--wyong)}
+  .tab[aria-selected="true"]{color:var(--navy)}
+  .tab[data-site="gosford"][aria-selected="true"]{border-bottom-color:var(--gosford)}
+  .tab[data-site="wyong"][aria-selected="true"]{border-bottom-color:var(--wyong)}
+  .tab .done{font-size:12px;font-weight:600;color:var(--muted)}
+  .layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    border-left:5px solid var(--accent);padding:18px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+  .progress-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+  .progress-label{font-size:13px;font-weight:600;color:var(--muted)}
+  .site-chip{font-size:13px;font-weight:700;color:var(--accent)}
+  .bar{height:6px;background:#e8edf1;border-radius:99px;overflow:hidden;margin-bottom:14px}
+  .bar>i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .25s ease}
+  .card h2.q-title{font-size:20px;text-transform:none;letter-spacing:0;line-height:1.3;margin:0 0 14px;color:var(--navy)}
+  .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .chip{appearance:none;font:inherit;font-size:15px;line-height:1.25;text-align:center;cursor:pointer;
+    background:#fff;color:var(--ink);border:1.5px solid #c3ced8;border-radius:12px;
+    padding:11px 8px;min-height:48px;width:100%}
+  .chip.wide,.chips>.chip:only-child{grid-column:1/-1}
+  .chip,.field input,.field textarea{scroll-margin-bottom:104px}
+  .chip.more-chip{grid-column:1/-1;border-style:dashed;color:var(--muted);font-weight:600;min-height:44px}
+  .reveal-link{appearance:none;background:none;border:0;cursor:pointer;font:inherit;
+    font-size:14px;font-weight:600;color:var(--accent);padding:10px 2px;min-height:44px}
+  .group-toggle{appearance:none;width:100%;text-align:left;background:none;border:0;cursor:pointer;
+    font:inherit;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.05em;padding:12px 2px 8px;min-height:44px;display:flex;justify-content:space-between;gap:8px}
+  .group-toggle .count{color:var(--accent);text-transform:none;letter-spacing:0}
+  .chip:hover{border-color:var(--accent)}
+  .chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);
+    color:var(--navy);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent)}
+  .subhead{font-size:13px;font-weight:700;color:var(--muted);margin:20px 0 8px;text-transform:uppercase;letter-spacing:.05em}
+  .subhead:first-of-type{margin-top:2px}
+  .subhead .sub-note{font-weight:500;text-transform:none;letter-spacing:0}
+  .group-fields{margin-top:10px}
+  .group-fields .inputs{margin-top:0}
+  .inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:16px}
+  .field label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:5px}
+  .field input,.field select,.field textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);
+    border:1.5px solid #c3ced8;border-radius:10px;padding:10px 12px;min-height:44px;background:#fff}
+  .field textarea{min-height:84px;resize:vertical;line-height:1.45}
+  .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+  .nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;padding:12px 0 calc(4px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--card);z-index:5}
+  .btn{appearance:none;font:inherit;font-size:15px;font-weight:600;cursor:pointer;border-radius:10px;
+    padding:11px 18px;min-height:46px;border:1.5px solid #c3ced8;background:#fff;color:var(--navy)}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent-soft);border-color:var(--accent);color:var(--navy);box-shadow:inset 0 0 0 1px var(--accent)}
+  .btn.ghost{border-color:transparent;color:var(--muted)}
+  .btn.danger{color:#b3261e}
+  .btn.danger.armed{background:#b3261e;border-color:#b3261e;color:#fff}
+  .nav .spacer{flex:1}
+  /* Preview / output */
+  .side{display:grid;gap:14px}
+  .preview-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .preview-head h2{margin:0}
+  .preview-toggle{appearance:none;background:none;border:0;cursor:pointer;font:inherit;
+    font-size:13.5px;font-weight:600;color:var(--accent);padding:8px 2px;min-height:40px}
+  .preview-text{font-size:16px;line-height:1.55;color:var(--ink);margin:10px 0 0}
+  .preview-text.empty{color:var(--muted);font-size:15px}
+  .word-count{font-size:12.5px;color:var(--muted);margin-top:10px}
+  #finalText{width:100%;font:inherit;font-size:16px;line-height:1.55;color:var(--ink);
+    border:1.5px solid #c3ced8;border-radius:10px;padding:12px;min-height:104px;resize:vertical;background:#fbfcfd}
+  #finalText:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+  .copy-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .copy-row .btn{flex:1 1 auto}
+  .edited-note{display:none;font-size:13px;color:var(--muted);margin-top:8px}
+  .edited-note.show{display:block}
+  .edited-note button{font:inherit;font-size:13px;font-weight:600;color:var(--accent);background:none;border:0;cursor:pointer;padding:4px 2px;min-height:32px}
+  .option-stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .option-stack .opt-wrap{display:grid}
+  .option-stack .opt-wrap.wide{grid-column:1/-1}
+  .inline-inputs{margin:8px 0 4px;padding:12px;background:var(--accent-soft);border-radius:12px}
+  .inline-inputs .inputs{margin-top:0}
+  .inline-note{font-size:13px;color:var(--muted);margin:8px 0 0}
+  .sub-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .sub-chips .chip{width:auto;font-size:14px;padding:8px 13px;min-height:40px;background:#fff}
+  .sub-label{font-size:13px;font-weight:600;color:var(--muted);margin-top:12px}
+  .capped-section{margin-top:24px;border-top:2px solid var(--line);padding-top:6px}
+  .capped-section .subhead{margin-top:12px;font-size:14px;color:var(--navy)}
+  .field input.missing{border-color:#c98a00;background:#fffaf0}
+  .field input::placeholder,.field textarea::placeholder{color:#93a3b1}
+  .missing-note{display:none;font-size:13.5px;line-height:1.45;color:#6b4e00;background:#fff7e6;
+    border:1px solid #e6c87a;border-radius:10px;padding:10px 12px;margin-top:12px}
+  .missing-note.show{display:block}
+  .pts-chips{display:flex;flex-wrap:wrap;gap:8px}
+  .pts-chips .chip{font-size:14px;padding:8px 13px;min-height:40px}
+  .pts-chips .chip[aria-pressed="true"]{background:#eaf0f6;border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+  .review{list-style:none;margin:0;padding:0}
+  .review li{border-top:1px solid var(--line)}
+  .review li:first-child{border-top:0}
+  .review button{width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit;
+    padding:7px 4px;min-height:40px;display:grid;grid-template-columns:22px 1fr;gap:6px;align-items:baseline}
+  .review .num{font-size:12.5px;font-weight:700;color:var(--muted)}
+  .review .r-title{font-size:13.5px;font-weight:600;color:var(--navy)}
+  .review .r-answer{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
+  .review li.current .r-title{color:var(--accent)}
+  .review li.answered .num{color:var(--accent)}
+  .toast{position:fixed;left:50%;bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);background:var(--navy);color:#fff;font-size:15px;font-weight:600;
+    padding:12px 20px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;
+    max-width:92vw;text-align:center}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  footer{margin-top:18px;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  @media (max-width:860px){
+    .layout{grid-template-columns:1fr}
+    .wrap{padding:14px 12px 36px}
+    h1{font-size:23px}
+    .card{padding:15px}
+    .nav .btn{flex:1 1 auto}
+    #nextBtn{flex:2 1 auto}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-site="gosford">
+<div class="wrap">
+  <header>
+    <h1>Report Generator</h1>
+    <p class="subtitle">Gosford &amp; Wyong snapshot</p>
+  </header>
+
+  <div class="site-bar">
+    <div class="tabs" role="tablist" aria-label="Site">
+      <button class="tab" role="tab" data-site="gosford" aria-selected="true"><span class="dot"></span>Gosford <span class="done" id="done-gosford"></span></button>
+      <button class="tab" role="tab" data-site="wyong" aria-selected="false"><span class="dot"></span>Wyong <span class="done" id="done-wyong"></span></button>
+    </div>
+    <button class="btn danger clear-btn" id="clearBtn" type="button">Clear Gosford</button>
+  </div>
+
+  <div class="layout">
+    <section class="card" aria-label="Questions">
+      <div class="progress-row">
+        <span class="progress-label" id="progressLabel"></span>
+        <span class="site-chip" id="siteChip"></span>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="progressBar"></i></div>
+      <div id="questionArea"></div>
+      <div class="nav">
+        <button class="btn" id="backBtn" type="button">← Back</button>
+        <button class="btn ghost" id="skipBtn" type="button">Skip</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="nextBtn" type="button">Next →</button>
+      </div>
+    </section>
+
+    <div class="side">
+      <section class="card" aria-label="Live preview">
+        <div class="preview-head">
+          <h2 id="previewHeading">Preview</h2>
+          <button class="preview-toggle" id="previewToggle" type="button" aria-expanded="true">Hide preview</button>
+        </div>
+        <div id="previewBody">
+          <p class="preview-text empty" id="previewText">Your paragraph will appear here as you answer.</p>
+          <div class="word-count" id="wordCount"></div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Final paragraph">
+        <h2 id="finalHeading">Final paragraph</h2>
+        <textarea id="finalText" aria-label="Final snapshot paragraph" placeholder="Your finished paragraph lands here."></textarea>
+        <p class="missing-note" id="missingNote" role="status"></p>
+        <p class="edited-note" id="editedNote">You've edited this by hand, so it won't auto-update. <button type="button" id="regenBtn">Reset to generated text</button></p>
+        <div class="copy-row">
+          <button class="btn primary" id="copySiteBtn" type="button">Copy Gosford</button>
+          <button class="btn" id="copyBothBtn" type="button">Copy both + PTS</button>
+        </div>
+      </section>
+
+      <section class="card" aria-label="PTS capacity">
+        <h2>PTS Capacity</h2>
+        <div class="pts-chips" id="ptsChips"></div>
+      </section>
+
+      <section class="card" aria-label="Review answers">
+        <h2>Review</h2>
+        <ol class="review" id="reviewList"></ol>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span>Each site is saved separately on this device.</span>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<datalist id="wardList"></datalist>
+
+<script>
+"use strict";
+/* Report Generator — deterministic templates, no AI, no network.
+   One self-contained file: works from disk or GitHub Pages. */
+
+var WARDS = {
+  gosford: ["J5S","G3","G5","K6","MAU","E4","E4T","D/L","D/C Lounge","DCL","SSU","UDTP","MDU","J6","SAC","BPOD","ICU"],
+  wyong:   ["3F","3H","3D","3G","5B","MAU","T/L","T/L Lounge","SSU","H3","C4","CCU","SAC","BPOD","ICU"]
+};
+
+function inp(key,label,placeholder){ return {key:key,label:label,placeholder:placeholder||""}; }
+function opt(id,label,inputs,sub){ return {id:id,label:label,inputs:inputs||[],sub:sub||null}; }
+
+var QUESTIONS = [
+{ id:"flow", title:"Flow / delays", type:"single",
+  hint:"Quick picks on this screen, then Next: how bad, when, how long, and TOC.",
+  /* 1) severity — one consistent scale, least to most; stored in answer.value */
+  options:[
+    opt("consistent","No delays / Consistent flow"),
+    opt("minimal","Minimal delays"),
+    opt("short","Short delays"),
+    opt("moderate","Moderate delays"),
+    opt("lengthy","Lengthy delays"),
+    opt("significant","Significant delays"),
+    opt("extensive","Extensive delays")
+  ],
+  /* 2) when / pattern — stored in answer.values */
+  patterns:{ title:"2 · When?", options:[
+    opt("whole","Whole shift"),
+    opt("most","Most of afternoon/evening"),
+    opt("start","Start of shift"),
+    opt("end","Towards the end"),
+    opt("scattered","Scattered / on and off"),
+    opt("resolved","Now resolved"),
+    opt("from_time","From…",[inp("time","Delays from (time)","19:30")]),
+    opt("between","Between… and…",[inp("from","Between (start time)","14:00"),inp("to","And (end time)","16:00")]),
+    opt("clearing","Clearing from…",[inp("clearing_time","Clearing from (time)","19:30")]),
+    opt("good_initially","Good flow initially…",[inp("time","Delays from (time)","19:30")])
+  ]},
+  /* 3) how long — optional, stored in answer.modifiers */
+  modifiers:{ title:"3 · How long?", options:[
+    opt("under_1hr","Kept to less than 1hr"),
+    opt("up_to_2","Up to 2hrs"),
+    opt("up_to_3","Up to 3hrs"),
+    opt("shy_4","Just shy of 4hrs"),
+    opt("longest","Longest delay…",[inp("duration","Longest delay (duration)","2.5hrs")])
+  ]},
+  /* 4) TOC — the delays are TOC delays, so it lives here; stored in answer.toc */
+  toc:{ title:"4 · TOC", options:[
+    opt("toc_100","TOC 100%"),
+    opt("toc_pct","TOC …%",[inp("pct","TOC %","74")]),
+    opt("strong","Strong TOC performance"),
+    opt("improving","TOC improving",[inp("time","Improving from (time, optional)","17:00")]),
+    opt("first_breach","First TOC breach"),
+    opt("longest_toc","Longest TOC delay…",[inp("duration","Longest TOC delay (duration)","1.5hrs")])
+  ]}
+},
+{ id:"drivers", title:"What drove it?", type:"multi",
+  options:[
+    opt("processing","Processing"),
+    opt("answ_influx","ANSW influx"),
+    opt("limited_boh","Limited BOH"),
+    opt("high_acuity","High acuity"),
+    opt("high_volume","High presentations"),
+    opt("nb_congestion","NB congestion…",[inp("nb_count","NB patients (optional)","27")]),
+    opt("low_discharges","Low discharges"),
+    opt("medical_shortfalls","Medical shortfalls"),
+    opt("good_boh","Good BOH"),
+    opt("resus_demand","Resus / acute demand"),
+    opt("high_tbs","High TBS…",[inp("tbs_detail","TBS detail (optional)","40+ / over 50% of department")]),
+    opt("slow_discharges","Slow discharges"),
+    opt("surgical","Surgical demand"),
+    opt("specialty_beds","Specialty beds limited"),
+    opt("bed_block","Bed block"),
+    opt("bat_calls","BAT calls"),
+    opt("teaching","Teaching / training"),
+    opt("sick_leave","Sick leave"),
+    opt("ct_delays","CT delays"),
+    opt("imaging","Imaging delays"),
+    opt("carps","CARPS delays…",[inp("carps_detail","CARPS shortfall (optional)","-5 on PM")]),
+    opt("environmental","Enviro / HS cleans"),
+    opt("psa","PSA shortfalls"),
+    opt("ward_staffing","Ward staffing"),
+    opt("transfer_delays","Transfer delays"),
+    opt("foh_acuity","FOH acuity"),
+    opt("overrides","ANSW overrides…",[inp("override_count","Number of overrides (optional)","6")]),
+    opt("mh_demand","M/H demand"),
+    opt("disposition","Slow disposition")
+  ]
+},
+{ id:"answ", title:"ANSW vs predictions", type:"single",
+  options:[
+    opt("below","Below predictions"),
+    opt("on_track","On track"),
+    opt("tracking","Tracking"),
+    opt("met","Met"),
+    opt("exceeded","Exceeded"),
+    opt("well_exceeded","Well exceeded"),
+    opt("high_influx","High ANSW influx"),
+    opt("matrix_spike","Matrix spiked…",[inp("matrix","Matrix (e.g. 15/10)","15/10"),inp("matrix_time","Around (time, optional)","15:00")])
+  ],
+  optionalInputs:[inp("actual","Actual (optional)","73"),inp("predicted","Predicted (optional)","67")],
+  modifiers:{ title:"Matrix adjustment", options:[
+    opt("matrix_adj","Matrix adjustment implemented",[
+      inp("from_time","From (time)","20:30"),
+      inp("to_time","To (time)","22:30"),
+      inp("threshold_from","Threshold from (optional)","10"),
+      inp("threshold_to","Threshold to (optional)","6")])
+  ]}
+},
+{ id:"ssu", title:"SSU", type:"multi",
+  options:[
+    opt("strong_use","Strong use"),
+    opt("consistent_use","Consistent use"),
+    opt("capacity_throughout","Capacity all shift"),
+    opt("good_capacity","Good capacity"),
+    opt("some_capacity","Some capacity"),
+    opt("congested","Congested…",[inp("count","Patients","16")]),
+    opt("nb_waiting","NB waiting in acute"),
+    opt("minimal_nb","Minimal NB"),
+    opt("clearout","Clear-out…",[inp("count","Down to (patients)","2"),inp("time","By (time)","21:00")]),
+    opt("direct_offloads","Direct offloads"),
+    opt("swing","Swing beds"),
+    opt("under_used","Under-used"),
+    opt("sitting","Hard to use…",[inp("count","Sitting around (patients)","8")]),
+    opt("surge_overnight","SURGE overnight"),
+    opt("backfill","Backfill SSU"),
+    opt("tbs_clearout","TBS clear-out…",[inp("from","TBS from","30"),inp("to","TBS to","7")])
+  ]
+},
+{ id:"boh", title:"BOH capacity", type:"single",
+  options:[
+    opt("good","Good all shift"),
+    opt("support_flow","Able to support flow"),
+    opt("trickle","Ready beds trickling"),
+    opt("limited","Limited"),
+    opt("tight_from","Very tight from…",[inp("time","Tight from (time)","19:30")]),
+    opt("near_exhausted","Near exhausted…",[inp("count","Beds remaining","3"),inp("breakdown","Detail (optional)","STEMI bed available")]),
+    opt("exhausted","Exhausted"),
+    opt("remaining","Remaining…",[inp("count","Beds remaining","7"),inp("breakdown","Breakdown (optional)","x3 Cardio, x3 Surgical, x1 Medical")]),
+    opt("nil_remaining","Nil remaining"),
+    opt("minimal_net","Minimal NET"),
+    opt("some_net","Some NET"),
+    opt("occ_low","Occupancy low…",[inp("total","Total in dept (optional)","108")]),
+    opt("occ_reasonable","Occupancy reasonable…",[inp("total","Total in dept (optional)","108")]),
+    opt("occ_high","Occupancy high…",[inp("total","Total in dept (optional)","108")]),
+    opt("ready_beds","Ready beds"),
+    opt("pods_empty","Pods empty"),
+    opt("good_all_areas","Good all areas"),
+    opt("limited_night","Limited into night")
+  ]
+},
+{ id:"discharges", title:"Discharges", type:"single",
+  /* site pick in answer.value, ED-accessible pick in answer.ed — one screen */
+  options:[
+    opt("exceeded","Exceeded"),
+    opt("met","Met"),
+    opt("short","Short"),
+    opt("well_short","Well short"),
+    opt("close","Close"),
+    opt("on_track_exceed","On track to exceed"),
+    opt("improved_exceeding","Improved to exceeding"),
+    opt("strong","Strong"),
+    opt("low","Low / poor"),
+    opt("short_close","Short but close"),
+    opt("improved","Improved"),
+    opt("dropped_off","Dropped off"),
+    opt("late_exceeding","Late, exceeding")
+  ],
+  edOptions:[
+    opt("same","Same as site"),
+    opt("exceeded","Exceeded"),
+    opt("met","Met"),
+    opt("short","Short"),
+    opt("close","Close"),
+    opt("on_track_exceed","On track to exceed"),
+    opt("improved","Improved")
+  ],
+  optionalInputs:[inp("by","By how many (optional)","14"),inp("actual","Actual (optional)","86"),inp("target","Target (optional)","78")]
+},
+{ id:"surge", title:"SURGE & CAPPED", type:"multi",
+  /* Plain sentence-starters, common ones first; fill-ins open inline under
+     the tapped chip. CAPPED lives in its own section underneath (below). */
+  options:[
+    opt("unchanged","Unchanged at…",[inp("count","SURGE beds","27")]),
+    opt("increased","Increased to…",[inp("to","Increased to","31"),inp("from","From (optional)","14"),inp("time","By (time, optional)","21:00")]),
+    opt("reduced","Reduced to…",[inp("to","Reduced to","15"),inp("from","From (optional)","23")]),
+    opt("flexed","Flexed ward…",[inp("ward","Ward","J5S"),inp("from","From","12"),inp("to","To","16")]),
+    opt("ward_opened","Opened ward…",[inp("ward","Ward / lounge","D/L"),inp("time","From (time, optional)","20:00")],
+      {key:"gtgs",label:"",options:[{id:"tomorrow",label:"GTGS for tomorrow"}]}),
+    opt("ward_closed","Closed ward…",[inp("ward","Ward","G3"),inp("time","At/from (time, optional)","19:00")],
+      {key:"behind",label:"Behind",options:[
+        {id:"discharges",label:"Discharges"},
+        {id:"transfers",label:"Transfers out"},
+        {id:"both",label:"Both"}]}),
+    opt("unable_reduce","Unable to reduce",[inp("reason_text","Other reason (optional)","type your own")],
+      {key:"reason",label:"Due to",options:[
+        {id:"ed_demand",label:"ED demand"},
+        {id:"boh",label:"BOH capacity"},
+        {id:"staffing",label:"Staffing"},
+        {id:"acuity",label:"Acuity"}]}),
+    opt("flex_overnight","Flex overnight",[inp("count","Further beds (optional)","2"),inp("ward","Ward (optional)","J5S")]),
+    /* --- More options --- */
+    opt("all_closed","All closed"),
+    opt("unable_open_staffing","Unable to open further (staffing)"),
+    opt("kept_open","Kept open…",[inp("ward","Ward (optional)","E4")]),
+    opt("closure_cancelled","Planned closure cancelled…",[inp("ward","Ward (optional)","E4")]),
+    opt("left_open","Left open to support demand…",[inp("ward","Ward (optional)","E4")]),
+    opt("trolley_bay","Trolley bay")
+  ]
+},
+{ id:"staffing", title:"Staffing overnight", type:"single",
+  options:[
+    opt("even","Even"),
+    opt("improved_even","Improved to even"),
+    opt("remains_even","Remains even"),
+    opt("improved_to","Improved to…",[inp("total","Improved to (total)","-7"),inp("ed","In ED (optional)","-3"),inp("ips","IPS (optional)","-1")]),
+    opt("challenging","Challenging at…",[inp("total","Challenging at (total)","-12"),inp("ed","In ED (optional)","-5"),inp("ips","IPS (optional)","-2")]),
+    opt("remains_short","Remains short"),
+    opt("ed_only","ED only…",[inp("ed","ED staffing (total)","-3")]),
+    opt("improved","Improved"),
+    opt("medical_shortages","Medical shortages…",[inp("detail","Detail (optional)","PM -1 SS / -1 REG")]),
+    opt("improved_still_short","Improved, still short"),
+    opt("skill_mix","Skill-mix"),
+    opt("icu_deployed","ICU staff to ED"),
+    opt("unable_surge","Can't SURGE (staffing)")
+  ]
+},
+{ id:"extras", title:"Anything else?", type:"multi",
+  groups:[
+    {title:"PTS", ids:["pts_escalations","pts_crew_lost","uber_health"]},
+    {title:"ICU / STEMI", ids:["icu_capacity","icu_available","stemi"]},
+    {title:"Code / escalation", ids:["code_yellow","code_stood_down","escalated_moh","site_level","huddle"]},
+    {title:"Flow / comms", ids:["foh_safe","hotswaps","comms_moh","comms_pfcc","transfers_out","trolley_overnight","one_to_one","moc","backflow","flow_meeting"]},
+    {title:"Other", ids:["nil_concierge","longest_los","dc_queries"]}
+  ],
+  options:[
+    opt("pts_escalations","PTS escalations"),
+    opt("pts_crew_lost","PTS crew lost…",[inp("where","Lost to (Hunter / Sydney)","Hunter")]),
+    opt("uber_health","Uber Health…",[inp("count","ED DCs","3")]),
+    opt("icu_capacity","ICU capacity…",[inp("detail","ICU (e.g. 14/14, x2 wardables)","14/14")]),
+    opt("icu_available","ICU available"),
+    opt("stemi","STEMI available"),
+    opt("code_yellow","Code Yellow"),
+    opt("code_stood_down","Code stood down…",[inp("which","Code (Yellow / Orange)","Yellow"),inp("time","Stood down at (time)","19:00")]),
+    opt("escalated_moh","Escalated to MOH"),
+    opt("site_level","Site level…",[inp("level","Level (e.g. remains L3 / dropping to level 0)","remains L3")]),
+    opt("huddle","Huddle"),
+    opt("foh_safe","FOH / SAFE offloads"),
+    opt("hotswaps","HOTSWAPS"),
+    opt("comms_moh","COMMS with MOH"),
+    opt("comms_pfcc","COMMS with PFCC"),
+    opt("transfers_out","Transfers out"),
+    opt("trolley_overnight","Trolley bay overnight"),
+    opt("one_to_one","1:1 offloads"),
+    opt("moc","All MoC used"),
+    opt("backflow","Backflow"),
+    opt("flow_meeting","15:00 flow meeting"),
+    opt("nil_concierge","Nil Concierge / RMO"),
+    opt("longest_los","Longest LOS…",[inp("detail","Longest LOS","")]),
+    opt("dc_queries","DC queries falling off")
+  ]
+},
+{ id:"freetext", title:"Your words", type:"text"
+}
+];
+
+/* CAPPED is a section under SURGE on the same screen, not its own step.
+   Its picks stay in their own answer so saved answers carry across. */
+var CAPPED_QUESTION = { id:"capped", title:"CAPPED", type:"multi",
+  options:[
+    opt("none","None"),
+    opt("capped","Beds capped…",[inp("count","Beds capped","4"),inp("wards","Ward(s)","C4")]),
+    opt("filled_tomorrow","Filled tomorrow"),
+    opt("uncapped","Uncapped…",[inp("wards","Ward(s) (optional)","CCU")])
+  ]
+};
+
+/* Inputs that must be filled once their option is picked — checked before copying.
+   Keys are "question:option:field". Optional boxes are never listed here. */
+var REQUIRED_INPUTS = {
+  "flow:good_initially:time":1, "flow:from_time:time":1,
+  "flow:between:from":1, "flow:between:to":1,
+  "flow:clearing:clearing_time":1, "flow:longest:duration":1,
+  "answ:matrix_spike:matrix":1,
+  "answ:matrix_adj:from_time":1, "answ:matrix_adj:to_time":1,
+  "flow:toc_pct:pct":1, "flow:longest_toc:duration":1,
+  "ssu:clearout:count":1, "ssu:congested:count":1, "ssu:sitting:count":1,
+  "ssu:tbs_clearout:from":1, "ssu:tbs_clearout:to":1,
+  "boh:tight_from:time":1, "boh:remaining:count":1, "boh:near_exhausted:count":1,
+  "surge:unchanged:count":1,
+  "surge:increased:to":1, "surge:reduced:to":1,
+  "surge:flexed:ward":1, "surge:flexed:from":1, "surge:flexed:to":1,
+  "surge:ward_closed:ward":1, "surge:ward_opened:ward":1,
+  "capped:capped:count":1,
+  "staffing:improved_to:total":1, "staffing:challenging:total":1, "staffing:ed_only:ed":1,
+  "extras:uber_health:count":1, "extras:code_stood_down:time":1,
+  "extras:icu_capacity:detail":1, "extras:site_level:level":1, "extras:longest_los:detail":1
+};
+/* Mutually exclusive chips: picking one deselects the other, so contradictory
+   sentences can't both print. Pairs are [picked, deselected] either way round. */
+var CONFLICTS = {
+  drivers: [["limited_boh","good_boh"],["low_discharges","slow_discharges"]],
+  /* Q1 patterns: timing picks that contradict each other deselect; a status
+     (clearing / resolved) can sit alongside a timing pick, and scattered can
+     sit alongside start / most / from / between / good-initially. */
+  flow_patterns: [["whole","most"],["whole","start"],["whole","end"],["whole","from_time"],
+    ["whole","between"],["whole","scattered"],["whole","good_initially"],
+    ["most","start"],["most","end"],["most","from_time"],["most","between"],["most","good_initially"],
+    ["start","end"],["start","from_time"],["start","between"],["start","good_initially"],
+    ["end","from_time"],["end","between"],["end","scattered"],["end","good_initially"],
+    ["from_time","between"],["from_time","good_initially"],
+    ["between","good_initially"],["between","clearing"],
+    ["clearing","resolved"],["clearing","good_initially"]],
+  /* Q1 TOC: 100% can't sit with a breach / longest delay / lower % */
+  flow_toc: [["toc_100","toc_pct"],["toc_100","first_breach"],["toc_100","longest_toc"],
+    ["toc_100","improving"],["toc_100","strong"],["strong","first_breach"],["strong","longest_toc"]],
+  /* Q1 duration: one at a time */
+  flow_modifiers: [["under_1hr","up_to_2"],["under_1hr","up_to_3"],["under_1hr","shy_4"],
+    ["under_1hr","longest"],["up_to_2","up_to_3"],["up_to_2","shy_4"],["up_to_2","longest"],
+    ["up_to_3","shy_4"],["up_to_3","longest"],["shy_4","longest"]],
+  ssu: [["strong_use","under_used"],["swing","under_used"],
+    ["consistent_use","strong_use"],["consistent_use","under_used"],
+    ["consistent_use","sitting"],["consistent_use","swing"],
+    ["capacity_throughout","good_capacity"],["capacity_throughout","some_capacity"],
+    ["capacity_throughout","congested"],["capacity_throughout","sitting"],
+    ["capacity_throughout","under_used"],["capacity_throughout","nb_waiting"],
+    ["good_capacity","some_capacity"],["good_capacity","congested"],
+    ["good_capacity","sitting"],["good_capacity","under_used"],["good_capacity","nb_waiting"],
+    ["some_capacity","congested"],["some_capacity","under_used"],
+    ["minimal_nb","nb_waiting"],["clearout","congested"],["clearout","sitting"],
+    ["congested","sitting"]],
+  /* combinations like unchanged + flex overnight, or closed + flex overnight,
+     are fine; only true contradictions deselect each other */
+  surge: [["all_closed","unchanged"],["all_closed","increased"],["all_closed","reduced"],
+    ["all_closed","flexed"],["all_closed","ward_opened"],["all_closed","unable_reduce"],
+    ["all_closed","closure_cancelled"],["all_closed","flex_overnight"],
+    ["all_closed","kept_open"],["all_closed","left_open"],
+    ["unchanged","increased"],["unchanged","reduced"],["increased","reduced"],
+    ["unable_open_staffing","increased"],["unable_open_staffing","flexed"],
+    ["unable_open_staffing","ward_opened"],["unable_open_staffing","flex_overnight"]],
+  capped: [["none","capped"],["none","filled_tomorrow"],["none","uncapped"]],
+  extras: [["icu_capacity","icu_available"],["code_yellow","code_stood_down"]]
+};
+function deselectConflicts(list, pickedId, pairs){
+  (pairs||[]).forEach(function(pair){
+    var other = pair[0]===pickedId ? pair[1] : (pair[1]===pickedId ? pair[0] : null);
+    if(other){ var i=list.indexOf(other); if(i>=0) list.splice(i,1); }
+  });
+}
+
+var PTS_OPTIONS = [
+  {id:"not_reached",label:"Capacity has not been reached"},
+  {id:"14_16",label:"Capacity reached between 14:00–16:00"},
+  {id:"16_18",label:"Capacity reached between 16:00–18:00"},
+  {id:"18_20",label:"Capacity reached between 18:00–20:00"},
+  {id:"20_22",label:"Capacity reached between 20:00–22:00"}
+];
+
+/* ---------- state ---------- */
+var STORAGE_KEY = "report-generator-v1";
+function blankSite(){ return {step:0, answers:{}, edited:null, surgeCappedMerged:false}; }
+var state = { site:"gosford", pts:"not_reached",
+  sites:{ gosford:blankSite(), wyong:blankSite() } };
+
+/* Q1 was restructured into severity / pattern / duration. Map saved answers
+   from the old single list onto the new groups; anything unrecognised clears
+   Q1 only. Safe to run on new-format answers (they pass through unchanged). */
+function migrateFlowAnswer(siteStateObj){
+  var a = siteStateObj.answers && siteStateObj.answers.flow;
+  if(!a) return;
+  a.values = a.values || []; a.modifiers = a.modifiers || []; a.inputs = a.inputs || {};
+  var SEVERITY = ["consistent","minimal","short","moderate","lengthy","significant","extensive"];
+  var PATTERNS = ["whole","most","start","end","from_time","between","scattered",
+                  "clearing","resolved","good_initially"];
+  var DURATIONS = ["under_1hr","up_to_2","up_to_3","shy_4","longest"];
+  function addPattern(id){ if(a.values.indexOf(id)<0) a.values.push(id); }
+
+  /* old severity-list values that were really a pattern */
+  switch(a.value){
+    case null: case undefined: a.value = null; break;
+    case "nil": case "steady_beds": case "reasonable": a.value = "consistent"; break;
+    case "on_off": a.value = null; addPattern("scattered"); break;
+    case "commencement": a.value = null; addPattern("start"); break;
+    case "between_14_16":
+      a.value = null; addPattern("between");
+      if(!a.inputs["between:from"]) a.inputs["between:from"] = "14:00";
+      if(!a.inputs["between:to"]) a.inputs["between:to"] = "16:00";
+      break;
+    case "most_afternoon": a.value = null; addPattern("most"); break;
+    case "whole_shift": a.value = null; addPattern("whole"); break;
+    case "lengthy_start":
+      a.value = "lengthy"; addPattern("start"); addPattern("scattered"); break;
+    case "good_initially": a.value = null; addPattern("good_initially"); break;
+    case "up_to":
+      a.value = null;
+      if(a.modifiers.indexOf("longest")<0) a.modifiers.push("longest");
+      if(!a.inputs["longest:duration"])
+        a.inputs["longest:duration"] = a.inputs["up_to:duration"] || a.inputs.duration || "";
+      break;
+    default:
+      if(SEVERITY.indexOf(a.value)<0){
+        /* unknown old value — clear Q1 rather than guess */
+        siteStateObj.answers.flow = {value:null, values:[], modifiers:[], toc:[], inputs:{}};
+        return;
+      }
+  }
+  /* old Timing modifiers: clearing/resolved are patterns now, increasing is
+     "towards the end", intensifying is "from [time]" plus its ANSW driver */
+  var keptModifiers = [];
+  a.modifiers.forEach(function(m){
+    if(DURATIONS.indexOf(m)>=0) keptModifiers.push(m);
+    else if(m==="clearing" || m==="resolved") addPattern(m);
+    else if(m==="increasing") addPattern("end");
+    else if(m==="intensifying"){
+      addPattern("from_time");
+      if(!a.inputs["from_time:time"])
+        a.inputs["from_time:time"] = a.inputs["intensifying:intensify_time"] || a.inputs.intensify_time || "";
+      var drivers = siteStateObj.answers.drivers;
+      if(drivers && drivers.values && drivers.values.indexOf("answ_influx")<0)
+        drivers.values.push("answ_influx");
+    }
+    /* anything else is dropped */
+  });
+  /* one duration only (last wins, as generation did), and drop pattern picks
+     that contradict an earlier one (e.g. good-initially + towards-the-end) */
+  a.modifiers = keptModifiers.slice(-1);
+  var keptPatterns = [];
+  a.values.filter(function(v){ return PATTERNS.indexOf(v)>=0; }).forEach(function(v){
+    var clash = CONFLICTS.flow_patterns.some(function(pair){
+      return (pair[0]===v && keptPatterns.indexOf(pair[1])>=0) ||
+             (pair[1]===v && keptPatterns.indexOf(pair[0])>=0);
+    });
+    if(!clash && keptPatterns.indexOf(v)<0) keptPatterns.push(v);
+  });
+  a.values = keptPatterns;
+  /* no-delays can't carry a scattered/status pattern or a duration */
+  if(a.value==="consistent"){
+    a.values = a.values.filter(function(v){
+      return ["scattered","clearing","resolved","good_initially"].indexOf(v)<0; });
+    a.modifiers = [];
+  }
+}
+
+/* Matrix adjustment moved from Extras into the ANSW question — carry a saved
+   pick (and its typed times / threshold) across so it only lives there now. */
+function migrateMatrixAdjustment(siteStateObj){
+  var extras = siteStateObj.answers && siteStateObj.answers.extras;
+  if(!extras || !extras.values || extras.values.indexOf("matrix_adj")<0) return;
+  extras.values = extras.values.filter(function(v){ return v!=="matrix_adj"; });
+  extras.inputs = extras.inputs || {};
+  if(!siteStateObj.answers.answ)
+    siteStateObj.answers.answ = {value:null, values:[], modifiers:[], inputs:{}};
+  var answ = siteStateObj.answers.answ;
+  answ.modifiers = answ.modifiers || []; answ.inputs = answ.inputs || {};
+  if(answ.modifiers.indexOf("matrix_adj")<0) answ.modifiers.push("matrix_adj");
+  if(!answ.inputs["matrix_adj:from_time"])
+    answ.inputs["matrix_adj:from_time"] = extras.inputs["matrix_adj:from"] || "";
+  if(!answ.inputs["matrix_adj:to_time"])
+    answ.inputs["matrix_adj:to_time"] = extras.inputs["matrix_adj:to"] || "";
+  var threshold = String(extras.inputs["matrix_adj:threshold"] || "");
+  var nums = threshold.match(/-?\d+(\.\d+)?/g) || [];
+  if(nums.length>=2){
+    if(!answ.inputs["matrix_adj:threshold_from"]) answ.inputs["matrix_adj:threshold_from"] = nums[0];
+    if(!answ.inputs["matrix_adj:threshold_to"]) answ.inputs["matrix_adj:threshold_to"] = nums[1];
+  }
+}
+
+/* TOC merged into Q1 — carry a saved standalone TOC answer into Q1's TOC
+   group (severity-ish TOC picks become the Q1 severity if it's still empty),
+   then drop the old answer. The wizard is now one question shorter. */
+function migrateTocAnswer(siteStateObj){
+  var old = siteStateObj.answers && siteStateObj.answers.toc;
+  if(!old) return;
+  delete siteStateObj.answers.toc;
+  if(siteStateObj.step>3) siteStateObj.step--; /* wizard is one shorter now */
+  if(!siteStateObj.answers.flow)
+    siteStateObj.answers.flow = {value:null, values:[], modifiers:[], toc:[], inputs:{}};
+  var flow = siteStateObj.answers.flow;
+  flow.values = flow.values || []; flow.modifiers = flow.modifiers || [];
+  flow.toc = flow.toc || []; flow.inputs = flow.inputs || {};
+  old.inputs = old.inputs || {};
+  function addToc(id){ if(flow.toc.indexOf(id)<0) flow.toc.push(id); }
+  function addPattern(id){ if(flow.values.indexOf(id)<0) flow.values.push(id); }
+  switch(old.value){
+    case "toc_100": addToc("toc_100"); break;
+    case "toc_pct":
+      addToc("toc_pct");
+      if(!flow.inputs["toc_pct:pct"])
+        flow.inputs["toc_pct:pct"] = old.inputs["toc_pct:pct"] || old.inputs.pct || "";
+      break;
+    case "strong": addToc("strong"); break;
+    case "first_breach": addToc("first_breach"); break;
+    case "improved_from":
+      addToc("improving");
+      if(!flow.inputs["improving:time"])
+        flow.inputs["improving:time"] = old.inputs["improved_from:time"] || old.inputs.time || "";
+      break;
+    case "resolved_at": {
+      var t = old.inputs["resolved_at:time"] || old.inputs.time || "";
+      if(t){ addPattern("clearing"); if(!flow.inputs["clearing:clearing_time"]) flow.inputs["clearing:clearing_time"] = t; }
+      else addPattern("resolved");
+      break;
+    }
+    case "nil": if(!flow.value) flow.value = "consistent"; break;
+    case "minimal": case "short": case "lengthy":
+      if(!flow.value) flow.value = old.value; break;
+    case "some": if(!flow.value) flow.value = "moderate"; break;
+    /* unknown old TOC value: just that answer is cleared */
+  }
+  if(String(old.inputs.longest||"").trim()){
+    addToc("longest_toc");
+    if(!flow.inputs["longest_toc:duration"]) flow.inputs["longest_toc:duration"] = old.inputs.longest;
+    flow.modifiers = flow.modifiers.filter(function(m){ return m!=="longest"; });
+  }
+  /* keep Q1 internally consistent after the merge */
+  var kept = [];
+  flow.toc.forEach(function(v){
+    var clash = CONFLICTS.flow_toc.some(function(pair){
+      return (pair[0]===v && kept.indexOf(pair[1])>=0) ||
+             (pair[1]===v && kept.indexOf(pair[0])>=0);
+    });
+    if(!clash && kept.indexOf(v)<0) kept.push(v);
+  });
+  flow.toc = kept;
+  if(flow.value==="consistent")
+    flow.toc = flow.toc.filter(function(v){
+      return ["toc_pct","improving","first_breach","longest_toc"].indexOf(v)<0; });
+}
+
+/* Discharges + ED-accessible merged into one screen; BOH occupancy became
+   Low / Reasonable / High chips. Carry saved picks across. */
+function migrateDischargesAndBoh(siteStateObj){
+  var answers = siteStateObj.answers || {};
+  var ed = answers.ed_discharges;
+  if(ed){
+    delete answers.ed_discharges;
+    if(siteStateObj.step>6) siteStateObj.step--; /* one fewer step again */
+    if(!answers.discharges)
+      answers.discharges = {value:null, values:[], modifiers:[], toc:[], inputs:{}};
+    if(ed.value && !answers.discharges.ed) answers.discharges.ed = ed.value;
+  }
+  if(answers.discharges && answers.discharges.value==="poor")
+    answers.discharges.value = "low";
+  var boh = answers.boh;
+  if(boh && boh.value==="occupancy"){
+    boh.inputs = boh.inputs || {};
+    var level = String(boh.inputs["occupancy:level"] || boh.inputs.level || "").toLowerCase();
+    var mapped = level.indexOf("low")>=0 ? "occ_low"
+      : level.indexOf("reason")>=0 ? "occ_reasonable"
+      : level.indexOf("high")>=0 ? "occ_high" : null;
+    if(mapped){
+      boh.value = mapped;
+      if(!boh.inputs[mapped+":total"])
+        boh.inputs[mapped+":total"] = boh.inputs["occupancy:total"] || boh.inputs.total || "";
+    } else boh.value = null;
+  }
+}
+
+/* SURGE simplified into sentence-starters and CAPPED merged into the same
+   screen (one fewer step). Map saved SURGE picks onto the new starters;
+   saved CAPPED picks stay where they are and render under SURGE. */
+function migrateSurgeCapped(siteStateObj){
+  if(siteStateObj.surgeCappedMerged) return;
+  siteStateObj.surgeCappedMerged = true;
+  if(siteStateObj.step>6) siteStateObj.step--; /* CAPPED step is gone */
+  var a = siteStateObj.answers && siteStateObj.answers.surge;
+  if(!a || !a.values) return;
+  a.inputs = a.inputs || {};
+  var kept = [];
+  function add(id){ if(kept.indexOf(id)<0) kept.push(id); }
+  function copyInput(fromKey, toKey){
+    if(!a.inputs[toKey] && a.inputs[fromKey]) a.inputs[toKey] = a.inputs[fromKey];
+  }
+  a.values.forEach(function(v){
+    switch(v){
+      case "total":
+        add("unchanged"); copyInput("total:count","unchanged:count"); break;
+      case "lounge_gtgs":
+        add("ward_opened");
+        copyInput("lounge_gtgs:ward","ward_opened:ward");
+        copyInput("lounge_gtgs:time","ward_opened:time");
+        copyInput("lounge_gtgs:count","ward_opened:count");
+        if(/tomorrow/i.test(String(a.inputs["lounge_gtgs:gtgs"]||"")))
+          a.inputs["ward_opened:gtgs"] = "tomorrow";
+        break;
+      case "opened_to":
+        add("ward_opened");
+        copyInput("opened_to:ward","ward_opened:ward");
+        copyInput("opened_to:count","ward_opened:count"); break;
+      case "sac_opened":
+        add("ward_opened"); if(!a.inputs["ward_opened:ward"]) a.inputs["ward_opened:ward"]="SAC"; break;
+      case "icu_surge":
+        add("ward_opened"); if(!a.inputs["ward_opened:ward"]) a.inputs["ward_opened:ward"]="ICU"; break;
+      case "opened_early":
+        add("ward_opened"); copyInput("opened_early:ward","ward_opened:ward"); break;
+      case "sac_closed":
+        add("ward_closed"); if(!a.inputs["ward_closed:ward"]) a.inputs["ward_closed:ward"]="SAC"; break;
+      case "ssu_closed_available":
+        add("ward_closed"); if(!a.inputs["ward_closed:ward"]) a.inputs["ward_closed:ward"]="SSU";
+        add("flex_overnight"); if(!a.inputs["flex_overnight:ward"]) a.inputs["flex_overnight:ward"]="SSU"; break;
+      case "flex_further":
+        add("flex_overnight");
+        copyInput("flex_further:count","flex_overnight:count");
+        copyInput("flex_further:ward","flex_overnight:ward"); break;
+      case "flex_option":
+        add("flex_overnight"); copyInput("flex_option:ward","flex_overnight:ward"); break;
+      case "release_valve":
+        add("flex_overnight"); copyInput("release_valve:ward","flex_overnight:ward"); break;
+      case "unable_close":
+        add("unable_reduce");
+        if(!a.inputs["unable_reduce:reason_text"])
+          a.inputs["unable_reduce:reason_text"] = "ongoing demand" +
+            (trim(a.inputs["unable_close:ward"]) ? " in " + trim(a.inputs["unable_close:ward"]) : "");
+        break;
+      default:
+        if(questionById("surge").options.some(function(o){ return o.id===v; })) add(v);
+        /* anything else is dropped rather than guessed */
+    }
+  });
+  /* drop picks that now contradict an earlier one */
+  var finalPicks = [];
+  kept.forEach(function(v){
+    var clash = CONFLICTS.surge.some(function(pair){
+      return (pair[0]===v && finalPicks.indexOf(pair[1])>=0) ||
+             (pair[1]===v && finalPicks.indexOf(pair[0])>=0);
+    });
+    if(!clash) finalPicks.push(v);
+  });
+  a.values = finalPicks;
+}
+
+function loadState(){
+  try{
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw){
+      state.sites.gosford.surgeCappedMerged = true;
+      state.sites.wyong.surgeCappedMerged = true;
+      return;
+    }
+    var saved = JSON.parse(raw);
+    if(saved && saved.sites){
+      ["gosford","wyong"].forEach(function(s){
+        if(saved.sites[s]){
+          state.sites[s] = Object.assign(blankSite(), saved.sites[s]);
+          migrateFlowAnswer(state.sites[s]);
+          migrateMatrixAdjustment(state.sites[s]);
+          migrateTocAnswer(state.sites[s]);
+          migrateDischargesAndBoh(state.sites[s]);
+          migrateSurgeCapped(state.sites[s]);
+        } else {
+          state.sites[s].surgeCappedMerged = true;
+        }
+      });
+      if(saved.site==="gosford"||saved.site==="wyong") state.site = saved.site;
+      if(saved.pts) state.pts = saved.pts;
+    } else {
+      state.sites.gosford.surgeCappedMerged = true;
+      state.sites.wyong.surgeCappedMerged = true;
+    }
+  }catch(e){ /* storage unavailable — run in memory */
+    state.sites.gosford.surgeCappedMerged = true;
+    state.sites.wyong.surgeCappedMerged = true;
+  }
+}
+function saveState(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+}
+function siteState(){ return state.sites[state.site]; }
+function answer(qid){
+  var a = siteState().answers[qid];
+  if(!a){ a = {value:null, values:[], modifiers:[], toc:[], inputs:{}}; siteState().answers[qid]=a; }
+  if(!a.values) a.values=[]; if(!a.modifiers) a.modifiers=[];
+  if(!a.toc) a.toc=[]; if(!a.inputs) a.inputs={};
+  return a;
+}
+function peek(site,qid){
+  var a = state.sites[site].answers[qid];
+  return a || {value:null,values:[],modifiers:[],toc:[],inputs:{}};
+}
+function questionById(qid){ for(var i=0;i<QUESTIONS.length;i++) if(QUESTIONS[i].id===qid) return QUESTIONS[i]; return null; }
+function optionById(q,oid){
+  var all=(q.options||[]).concat(q.patterns?q.patterns.options:[])
+    .concat(q.modifiers?q.modifiers.options:[])
+    .concat(q.toc?q.toc.options:[])
+    .concat(q.edOptions?q.edOptions:[]);
+  for(var i=0;i<all.length;i++) if(all[i].id===oid) return all[i];
+  return null;
+}
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function trim(s){ return String(s==null?"":s).trim(); }
+
+/* ---------- sentence generation ---------- */
+function joinList(items){
+  items = items.filter(Boolean);
+  if(items.length===0) return "";
+  if(items.length===1) return items[0];
+  return items.slice(0,-1).join(", ") + " and " + items[items.length-1];
+}
+function sentence(s){
+  s = trim(s).replace(/\s+/g," ");
+  if(!s) return "";
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  if(!/[.!?]$/.test(s)) s += ".";
+  return s;
+}
+function signed(v){
+  v = trim(v).replace(/\s+/g,""); if(!v) return "";
+  if(/^[+-]?0+(\.0+)?$/.test(v)) return "even";
+  if(/^[+-]/.test(v)) return v;
+  return "-" + v;
+}
+
+function driverPhrase(id, a){ var inputs=a.inputs; function g(k){ return iv(a,id,k); }
+  switch(id){
+    case "processing": return "processing delays";
+    case "answ_influx": return "influxes of ANSW cars";
+    case "limited_boh": return "limited BOH capacity";
+    case "high_acuity": return "high acuity in the department";
+    case "resus_demand": return "high resus and acute demand";
+    case "high_volume": return "high volume of presentations";
+    case "nb_congestion": return g('nb_count')
+      ? "up to " + trim(g('nb_count')) + " NB patients in ED impinging on treatment spaces"
+      : "a high number of NB patients causing congestion in ED";
+    case "high_tbs": return g('tbs_detail')
+      ? "a high TBS list (" + trim(g('tbs_detail')) + ")" : "a high TBS list";
+    case "low_discharges": return "low discharges across site";
+    case "slow_discharges": return "slow discharges across site";
+    case "medical_shortfalls": return "medical staffing shortfalls";
+    case "surgical": return "surgical demand with minimal surgical capacity available";
+    case "specialty_beds": return "limited specialty beds for acute pod demand";
+    case "bed_block": return "bed block";
+    case "bat_calls": return "a high volume of BAT calls";
+    case "teaching": return "medical teaching / M.O training";
+    case "sick_leave": return "high sick leave";
+    case "ct_delays": return "CT delays";
+    case "imaging": return "imaging delays";
+    case "carps": return g('carps_detail')
+      ? "CARPS transfer delays (CARPS " + trim(g('carps_detail')) + ")" : "CARPS transfer delays";
+    case "environmental": return "environmental / HS clean delays";
+    case "psa": return "environmental/PSA staffing shortfalls";
+    case "ward_staffing": return "ward staffing impacting ability to accept patients from ED";
+    case "transfer_delays": return "delays in transfers out of ED";
+    case "foh_acuity": return "high FOH / waiting-room acuity trumping offloads";
+    case "overrides": return g('override_count')
+      ? trim(g('override_count')) + " ANSW overrides" : "ANSW overrides";
+    case "mh_demand": return "M/H demand and SAR room waits";
+    case "disposition": return "slow disposition plans";
+    default: return "";
+  }
+}
+
+function flowSentence(site){
+  var flow = peek(site,"flow"), drivers = peek(site,"drivers");
+  var out = [];
+  var severity = flow.value;
+  var patterns = flow.values || [];
+  function has(id){ return patterns.indexOf(id) >= 0; }
+
+  var severityWord = {
+    minimal:"Minimal", short:"Short", moderate:"Moderate",
+    lengthy:"Lengthy", significant:"Significant", extensive:"Extensive"
+  }[severity] || "";
+  var positive = (severity==="consistent" || severity==="minimal");
+
+  /* timing phrase (status — clearing/resolved — is appended later) */
+  var timing = "";
+  if(has("whole")) timing = "throughout the whole shift";
+  else if(has("most")) timing = "most of the afternoon/evening";
+  else if(has("start") && (!has("scattered") || severity==="consistent")) timing = "at the start of the shift";
+  else if(has("end")) timing = "towards the end of the shift";
+  else if(has("from_time") && !has("good_initially"))
+    timing = "from " + (trim(iv(flow,"from_time","time")) || "later in the shift");
+  else if(has("between"))
+    timing = "between " + (trim(iv(flow,"between","from")) || "—") +
+             " and " + (trim(iv(flow,"between","to")) || "—");
+
+  var base = "";
+  if(has("good_initially")){
+    /* good flow first, then delays — severity word rides on the delays */
+    base = "Good flow initially, with " +
+      (has("scattered") ? "scattered " : "") +
+      (severityWord ? severityWord.toLowerCase() + " TOC " : "TOC ") +
+      "delays from " + (trim(iv(flow,"good_initially","time")) || "later in the shift");
+    positive = false;
+  } else if(severity==="consistent"){
+    base = "Consistent flow through the department with no delays";
+    if(timing) base += " " + timing;
+  } else if(has("start") && has("scattered")){
+    base = (severityWord ? severityWord + " TOC delays" : "TOC delays") +
+      " at the start of the shift, then scattered short delays throughout";
+  } else if(has("scattered") && !timing){
+    base = "Scattered " + (severityWord ? severityWord.toLowerCase() + " TOC " : "TOC ") +
+      "delays on and off throughout the shift";
+  } else if(severityWord || timing || has("scattered")){
+    base = severityWord ? severityWord + " TOC delays" : "TOC delays";
+    if(timing) base += " " + timing;
+    if(has("scattered")) base += ", scattered on and off";
+  }
+
+  /* how long */
+  var duration = "";
+  if(severity!=="consistent") (flow.modifiers||[]).forEach(function(m){
+    if(m==="under_1hr") duration = "kept to less than 1hr";
+    if(m==="up_to_2") duration = "up to 2hrs at times";
+    if(m==="up_to_3") duration = "up to 3hrs at times";
+    if(m==="shy_4") duration = "just shy of 4hrs at times";
+    if(m==="longest" && trim(iv(flow,"longest","duration")))
+      duration = "longest delay " + trim(iv(flow,"longest","duration"));
+  });
+
+  /* status, after drivers so it reads "…, driven by …, now resolved" */
+  var status = "";
+  if(severity==="consistent") status = "";
+  else if(has("clearing"))
+    status = "clearing from around " + (trim(iv(flow,"clearing","clearing_time")) || "later in the shift");
+  else if(has("resolved")) status = "now resolved";
+
+  /* TOC metric/performance — one clause or short sentence at the end, so
+     TOC isn't repeated through every clause of the main sentence */
+  var tocPicks = flow.toc || [];
+  function tocHas(id){ return tocPicks.indexOf(id)>=0; }
+  var tocClause = "", tocSentence = "";
+  if(tocHas("toc_100"))
+    tocClause = "TOC maintained at 100%" + (timing || has("scattered") ? "" : " throughout the shift");
+  else if(tocHas("strong"))
+    tocClause = "with strong TOC performance";
+  if(tocHas("improving"))
+    tocClause = (tocClause ? tocClause + ", " : "") + "with TOC improving" +
+      (trim(iv(flow,"improving","time")) ? " from around " + trim(iv(flow,"improving","time")) : "");
+  if(tocHas("first_breach"))
+    tocClause = (tocClause ? tocClause + ", " : "") + "first TOC breach this shift";
+  if(tocHas("longest_toc") && trim(iv(flow,"longest_toc","duration")))
+    tocClause = (tocClause ? tocClause + ", " : "") +
+      "longest TOC delay " + trim(iv(flow,"longest_toc","duration"));
+  if(tocHas("toc_pct"))
+    tocSentence = "TOC " + (trim(iv(flow,"toc_pct","pct")) || "—") + "%";
+
+  var driverIds = (drivers.values||[]).slice();
+  var goodBoh = driverIds.indexOf("good_boh") >= 0;
+  if(goodBoh) driverIds = driverIds.filter(function(d){ return d!=="good_boh" && d!=="limited_boh"; });
+  var phrases = driverIds.map(function(d){ return driverPhrase(d, drivers); }).filter(Boolean);
+
+  if(base || phrases.length || duration || status || tocClause || tocSentence){
+    var s = base;
+    if(!s && (phrases.length || duration || status)) s = "TOC delays in ED";
+    if(s){
+      if(duration) s += ", " + duration;
+      if(phrases.length)
+        s += positive ? ", despite " + joinList(phrases)
+                      : ", driven by " + joinList(phrases);
+      if(status) s += ", " + status;
+      if(tocClause) s += ", " + tocClause;
+      out.push(sentence(s));
+    } else if(tocClause){
+      /* TOC picked on its own — stand it up as its own sentence */
+      var alone = tocClause.replace(/^with /, "");
+      if(tocHas("toc_100")) alone = tocClause;
+      else if(tocHas("strong") && tocPicks.length===1) alone = "Strong TOC performance";
+      else if(tocHas("improving") && !tocHas("first_breach") && !tocHas("longest_toc"))
+        alone = "TOC improving" +
+          (trim(iv(flow,"improving","time")) ? " from around " + trim(iv(flow,"improving","time")) : "");
+      out.push(sentence(alone));
+    }
+    if(tocSentence) out.push(sentence(tocSentence));
+  }
+  if(goodBoh) out.push("Good BOH capacity throughout the shift.");
+  return out;
+}
+
+function answSentence(site){
+  var a = peek(site,"answ"); var out = [];
+  var nums = (trim(a.inputs.actual) && trim(a.inputs.predicted))
+    ? " (" + trim(a.inputs.actual) + "/" + trim(a.inputs.predicted) + ")" : "";
+  switch(a.value){
+    case "below": out.push(sentence("ANSW presentations below daily predictions" + nums)); break;
+    case "on_track": out.push(sentence("ANSW presentations on track with predictions" + nums)); break;
+    case "tracking": out.push(sentence("ANSW presentations tracking to daily predictions" + nums)); break;
+    case "met": out.push(sentence("Daily ambulance predictions met" + nums)); break;
+    case "exceeded": out.push(sentence("Daily ambulance predictions already exceeded" + nums)); break;
+    case "well_exceeded": out.push(sentence("Daily predicted presentations well exceeded" + nums)); break;
+    case "high_influx": out.push(sentence("High influxes of ANSW presentations" + nums)); break;
+    case "matrix_spike": out.push(sentence("Matrix spiked to " + (trim(iv(a,"matrix_spike","matrix"))||"high levels") +
+      (iv(a,"matrix_spike","matrix_time") ? " around " + trim(iv(a,"matrix_spike","matrix_time")) : ""))); break;
+  }
+  if((a.modifiers||[]).indexOf("matrix_adj")>=0){
+    var fromT = trim(iv(a,"matrix_adj","from_time"));
+    var toT = trim(iv(a,"matrix_adj","to_time"));
+    var m = "Matrix adjustment implemented";
+    if(fromT && toT) m += " from " + fromT + " to " + toT;
+    else if(fromT) m += " from " + fromT;
+    else if(toT) m += " until " + toT;
+    var tFrom = trim(iv(a,"matrix_adj","threshold_from"));
+    var tTo = trim(iv(a,"matrix_adj","threshold_to"));
+    if(tFrom && tTo){
+      var nFrom = parseFloat(tFrom), nTo = parseFloat(tTo);
+      if(!isNaN(nFrom) && !isNaN(nTo) && nTo!==nFrom)
+        m += ", " + (nTo<nFrom ? "reducing" : "increasing") +
+             " the threshold from " + tFrom + " to " + tTo;
+      else if(!isNaN(nFrom) && nTo===nFrom)
+        m += ", with the threshold unchanged at " + tTo;
+      else
+        m += ", threshold from " + tFrom + " to " + tTo;
+    } else if(tTo){
+      m += ", with the threshold set to " + tTo;
+    }
+    out.push(sentence(m));
+  }
+  return out;
+}
+
+function ssuSentences(site){
+  var a = peek(site,"ssu"); var out=[];
+  (a.values||[]).forEach(function(v){
+    switch(v){
+      case "strong_use": out.push("Strong utilisation of SSU to generate flow through ED."); break;
+      case "consistent_use": out.push("Consistent utilisation of SSU throughout the shift."); break;
+      case "capacity_throughout": out.push("SSU capacity throughout the shift."); break;
+      case "good_capacity": out.push("Good SSU capacity available."); break;
+      case "some_capacity": out.push("Some SSU capacity heading into the night."); break;
+      case "swing": out.push("Strong utilisation of SSU and its swing beds."); break;
+      case "minimal_nb": out.push("Minimal NB patients in ED."); break;
+      case "nb_waiting": out.push("NB SSU patients waiting in acute pods awaiting SSU capacity."); break;
+      case "clearout": out.push(sentence("SSU clear-out, dropping to " + (trim(iv(a,"clearout","count"))||"low numbers") +
+        " patients" + (iv(a,"clearout","time") ? " by " + trim(iv(a,"clearout","time")) : ""))); break;
+      case "direct_offloads": out.push("Multiple direct offloads to SSU to improve offload times."); break;
+      case "congested": out.push(sentence("SSU congested at " + (trim(iv(a,"congested","count"))||"high numbers") + " patients")); break;
+      case "sitting": out.push(sentence("SSU sitting around " + (trim(iv(a,"sitting","count"))||"high numbers") +
+        " most of the afternoon with difficulty to utilise")); break;
+      case "under_used": out.push("SSU under-utilised this shift."); break;
+      case "surge_overnight": out.push("Ability to flex into SSU SURGE overnight if demand requires."); break;
+      case "backfill": out.push("Encouraged ED to backfill SSU where possible."); break;
+      case "tbs_clearout": out.push(sentence("Good clear-out in ED, reducing the TBS list from " +
+        (trim(iv(a,"tbs_clearout","from"))||"—") + " to " + (trim(iv(a,"tbs_clearout","to"))||"—"))); break;
+    }
+  });
+  return out;
+}
+
+function bohSentence(site){
+  var a = peek(site,"boh"); if(!a.value) return [];
+  var drivers = peek(site,"drivers").values||[];
+  /* don't repeat BOH if it was already a driver / good-BOH sentence */
+  if((a.value==="limited"||a.value==="exhausted") && drivers.indexOf("limited_boh")>=0) return [];
+  if(a.value==="good" && drivers.indexOf("good_boh")>=0) return [];
+  switch(a.value){
+    case "good": return ["Good BOH capacity throughout the shift."];
+    case "support_flow": return ["BOH capacity able to support flow out of ED following sign-offs."];
+    case "ready_beds": return ["Consistent ready beds for acute pods available throughout the shift."];
+    case "trickle": return ["Constant trickle of ready beds available to support flow out of ED."];
+    case "pods_empty": return ["Often multiple acute pod beds available and able to support offloads."];
+    case "good_all_areas": return ["Good acute, SSU and resus capacity for the majority of the shift."];
+    case "limited": return ["Limited BOH capacity available to support flow out of ED."];
+    case "tight_from": return [sentence("BOH capacity became very tight from " + (trim(iv(a,"tight_from","time"))||"later in the shift"))];
+    case "limited_night": return ["Limited BOH capacity heading into the night."];
+    case "minimal_net": return ["Minimal NET capacity heading into the night."];
+    case "some_net": return ["Some NET capacity overnight."];
+    case "exhausted": return ["BOH capacity exhausted."];
+    case "remaining": return [sentence("BOH capacity remaining post current plans" +
+      (trim(iv(a,"remaining","count")) ? " = " + trim(iv(a,"remaining","count")) : "") +
+      (iv(a,"remaining","breakdown") ? " (" + trim(iv(a,"remaining","breakdown")) + ")" : ""))];
+    case "near_exhausted": return [sentence("BOH capacity near exhausted" +
+      (trim(iv(a,"near_exhausted","count")) ? " with x" + trim(iv(a,"near_exhausted","count")) + " beds remaining" : "") +
+      (iv(a,"near_exhausted","breakdown") ? " (" + trim(iv(a,"near_exhausted","breakdown")) + ")" : ""))];
+    case "nil_remaining": return ["Nil beds remaining post current plans."];
+    case "occ_low": case "occ_reasonable": case "occ_high": {
+      var level = a.value.replace("occ_","");
+      return [sentence("ED occupancy " + level +
+        (trim(iv(a,a.value,"total")) ? ", with up to " + trim(iv(a,a.value,"total")) + " in the department" : ""))];
+    }
+    default: return [];
+  }
+}
+
+function dischargePhrase(v){
+  switch(v){
+    case "exceeded": return "exceeded";
+    case "met": return "met";
+    case "short": return "remain short of targets";
+    case "well_short": return "tracking well short of discharge targets";
+    case "close": return "tracking close to discharge targets";
+    case "short_close": return "tracking short but close to targets";
+    case "on_track_exceed": return "on track to exceed discharge targets";
+    case "improved_exceeding": return "improved from tracking short to exceeding targets";
+    case "improved": return "improved throughout the shift";
+    case "strong": return "strong across site";
+    case "low": return "low across site";
+    case "dropped_off": return "initially tracking to exceed, but dropped off";
+    case "late_exceeding": return "late, but exceeding target";
+    default: return "";
+  }
+}
+function dischargeSentence(site){
+  /* one screen: site pick in value, ED-accessible pick in ed */
+  var a = peek(site,"discharges");
+  var drivers = peek(site,"drivers").values||[];
+  var driverSaidDischarges = drivers.indexOf("low_discharges")>=0 || drivers.indexOf("slow_discharges")>=0;
+  var siteShortish = ["short","well_short","low"].indexOf(a.value)>=0;
+  var extra = "";
+  if(trim(a.inputs.actual) && trim(a.inputs.target))
+    extra = " (" + trim(a.inputs.actual) + "/" + trim(a.inputs.target) + ")";
+  else if(trim(a.inputs.by))
+    extra = " by " + trim(a.inputs.by);
+
+  var edPick = a.ed || null;
+  var edVal = (edPick==="same") ? a.value : edPick;
+  var edPhrase = dischargePhrase(edVal);
+
+  function clause(v, where, withExtra){
+    var phrase = dischargePhrase(v);
+    if(v==="exceeded" || v==="met")
+      return "Discharge targets " + phrase + (withExtra ? extra : "") + " for " + where;
+    if(v==="strong") return "Strong discharge performance for " + where;
+    if(v==="low") return "Low discharge performance for " + where;
+    return "Discharges " + phrase + (withExtra ? extra : "") + " for " + where;
+  }
+
+  if(a.value && !(driverSaidDischarges && siteShortish)){
+    if(edPick && edPick!=="same" && edVal!==a.value && edPhrase){
+      var siteClause = clause(a.value, "site", true);
+      var edClause = clause(edVal, "ED-accessible wards", false);
+      /* good ED news first when site is short, as Jordan worded it */
+      if((edVal==="exceeded"||edVal==="met") && siteShortish)
+        return [sentence(edClause + ", remain short for site" + extra)];
+      return [sentence(siteClause + ", while " +
+        edClause.charAt(0).toLowerCase() + edClause.slice(1))];
+    }
+    if(a.value==="strong") return ["Strong discharge performance across site."];
+    if(a.value==="low") return ["Low discharge performance across site."];
+    if(a.value==="improved") return ["Discharge performance improved throughout the shift."];
+    if(edPick==="same"){
+      if(a.value==="exceeded"||a.value==="met")
+        return [sentence("Discharge targets " + dischargePhrase(a.value) +
+          " for both site and ED-accessible wards" + extra)];
+      return [sentence("Discharges " + dischargePhrase(a.value) +
+        " for both site and ED-accessible wards" + extra)];
+    }
+    if(a.value==="short")
+      return [sentence("Discharges remain short of targets" + extra)];
+    if(["well_short","close","on_track_exceed"].indexOf(a.value)>=0)
+      return [sentence(dischargePhrase(a.value) + extra)];
+    if(a.value==="exceeded"||a.value==="met")
+      return [sentence("Discharge targets " + dischargePhrase(a.value) + extra)];
+    return [sentence("Discharges " + dischargePhrase(a.value) + extra)];
+  }
+  if(edPick && edPick!=="same" && edPhrase)
+    return [sentence(clause(edVal, "ED-accessible wards", false))];
+  return [];
+}
+
+function surgeSentences(site){
+  var a = peek(site,"surge"); var out=[];
+  /* canonical order, whatever order the chips were tapped in:
+     headline number first, flex overnight last */
+  var ORDER = ["unchanged","increased","reduced","flexed","ward_opened","ward_closed",
+    "unable_reduce","all_closed","kept_open","left_open","closure_cancelled",
+    "unable_open_staffing","trolley_bay","flex_overnight"];
+  var picks = (a.values||[]).slice().sort(function(x,y){
+    return ORDER.indexOf(x) - ORDER.indexOf(y); });
+  picks.forEach(function(v){
+    switch(v){
+      case "unchanged":
+        out.push(sentence("SURGE remains unchanged at " +
+          (trim(iv(a,v,"count"))||"—") + " across site")); break;
+      case "increased":
+        out.push(sentence("SURGE increased " +
+          (trim(iv(a,v,"from")) ? "from " + trim(iv(a,v,"from")) + " " : "") +
+          "to " + (trim(iv(a,v,"to"))||"—") +
+          (trim(iv(a,v,"time")) ? " by " + trim(iv(a,v,"time")) : " across site"))); break;
+      case "reduced":
+        out.push(sentence("SURGE reduced " +
+          (trim(iv(a,v,"from")) ? "from " + trim(iv(a,v,"from")) + " " : "") +
+          "to " + (trim(iv(a,v,"to"))||"—") + " across site")); break;
+      case "flexed":
+        out.push(sentence("SURGE flexed in " + (trim(iv(a,v,"ward"))||"ward") +
+          " from " + (trim(iv(a,v,"from"))||"—") + " to " + (trim(iv(a,v,"to"))||"—") +
+          " overnight to support demand")); break;
+      case "ward_opened":
+        out.push(sentence((trim(iv(a,v,"ward"))||"Ward") + " SURGE opened" +
+          (trim(iv(a,v,"count")) ? " to " + trim(iv(a,v,"count")) + " beds" : "") +
+          (trim(iv(a,v,"time")) ? " from " + trim(iv(a,v,"time")) : "") +
+          " to support ongoing demand" +
+          (iv(a,v,"gtgs")==="tomorrow" ? ", with GTGS for tomorrow" : ""))); break;
+      case "ward_closed": {
+        var behind = { discharges:"discharges", transfers:"transfers out",
+          both:"discharges and transfers out" }[iv(a,v,"behind")] || "";
+        out.push(sentence("SURGE closed in " + (trim(iv(a,v,"ward"))||"ward") +
+          (trim(iv(a,v,"time")) ? " from " + trim(iv(a,v,"time")) : "") +
+          (behind ? " behind " + behind : "")));
+        break;
+      }
+      case "unable_reduce": {
+        var reasons = { ed_demand:"ongoing ED demand", boh:"limited BOH capacity",
+          staffing:"staffing", acuity:"high acuity" };
+        var reason = trim(iv(a,v,"reason_text")) || reasons[iv(a,v,"reason")] || "ongoing demand";
+        out.push(sentence("SURGE unable to be reduced as previously planned due to " + reason));
+        break;
+      }
+      case "flex_overnight": {
+        var count = trim(iv(a,v,"count")), ward = trim(iv(a,v,"ward"));
+        if(count && ward)
+          out.push(sentence("Ability to flex a further " + count + " SURGE beds in " +
+            ward + " overnight if demand requires"));
+        else if(count)
+          out.push(sentence("Ability to flex a further " + count +
+            " SURGE beds overnight if demand requires"));
+        else if(ward)
+          out.push(sentence("Ability to flex SURGE in " + ward +
+            " overnight if demand requires"));
+        else
+          out.push("Ability to flex SURGE overnight if demand requires.");
+        break;
+      }
+      case "all_closed": out.push("All SURGE closed."); break;
+      case "unable_open_staffing":
+        out.push("Unable to open further SURGE due to staffing."); break;
+      case "kept_open":
+        out.push(sentence((trim(iv(a,v,"ward")) ? trim(iv(a,v,"ward")) + " SURGE" : "SURGE") +
+          " kept open overnight")); break;
+      case "left_open":
+        out.push(sentence((trim(iv(a,v,"ward")) ? trim(iv(a,v,"ward")) + " SURGE" : "SURGE") +
+          " left open to support ongoing demand")); break;
+      case "closure_cancelled":
+        out.push(sentence(trim(iv(a,v,"ward"))
+          ? "Plan to close " + trim(iv(a,v,"ward")) + " SURGE cancelled due to ongoing demand"
+          : "Planned SURGE closure cancelled due to ongoing demand")); break;
+      case "trolley_bay":
+        out.push("Trolley bay set up to support offloads, to be decanted as beds become available."); break;
+    }
+  });
+  return out;
+}
+
+/* CAPPED parts: the beds-capped part can ride on the SURGE sentence
+   ("SURGE remains unchanged at 27 across site, with 4 beds CAPPED in C4.") */
+function cappedParts(site){
+  var a = peek(site,"capped"); var out=[];
+  var ORDER = ["none","capped","filled_tomorrow","uncapped"];
+  (a.values||[]).slice().sort(function(x,y){ return ORDER.indexOf(x)-ORDER.indexOf(y); })
+  .forEach(function(v){
+    if(v==="none") out.push({text:"Nil beds capped", combine:false});
+    if(v==="capped") out.push({combine:true, text:
+      (trim(iv(a,"capped","count"))||"—") + " beds CAPPED" +
+      (trim(iv(a,"capped","wards")) ? " in " + trim(iv(a,"capped","wards")) : " across site")});
+    if(v==="filled_tomorrow") out.push({text:"Capped beds filled with tomorrow's DCs", combine:false});
+    if(v==="uncapped") out.push({combine:false, text:"Beds uncapped due to being fully staffed" +
+      (trim(iv(a,"uncapped","wards")) ? " in " + trim(iv(a,"uncapped","wards")) : "")});
+  });
+  return out;
+}
+function surgeAndCappedSentences(site){
+  var surge = surgeSentences(site);
+  var capped = cappedParts(site);
+  var out = surge.slice();
+  capped.forEach(function(part){
+    var first = out[0] || "";
+    if(part.combine && first && !/^(Ability|Unable)/.test(first)){
+      out[0] = first.replace(/\.$/,"") + ", with " + part.text + ".";
+    } else {
+      out.push(sentence(part.text));
+    }
+  });
+  return out;
+}
+
+function staffingSentence(site){
+  var a = peek(site,"staffing"); if(!a.value) return [];
+  
+  function breakdown(){
+    var parts=[];
+    if(trim(iv(a,a.value,"ed"))){
+      var ed = signed(iv(a,a.value,"ed"));
+      parts.push(ed==="even" ? "even in ED" : ed + " in ED");
+    }
+    if(trim(iv(a,a.value,"ips"))){
+      var ips = signed(iv(a,a.value,"ips"));
+      parts.push(ips==="even" ? "IPS even" : ips + " IPS");
+    }
+    return parts.length ? " (" + parts.join(" and ") + ")" : "";
+  }
+  switch(a.value){
+    case "even": return ["Site staffed evenly for night shift."];
+    case "improved_even": return ["Staffing improved to even for night shift."];
+    case "remains_even": return ["Staffing remains even for night shift."];
+    case "improved": return ["Staffing improved for night shift."];
+    case "improved_to": return [sentence(trim(iv(a,a.value,"total"))
+      ? "Staffing improved to " + signed(iv(a,a.value,"total")) + breakdown() + " overnight"
+      : "Staffing improved" + breakdown() + " overnight")];
+    case "challenging": return [sentence(trim(iv(a,a.value,"total"))
+      ? "Staffing remains challenging overnight at " + signed(iv(a,a.value,"total")) + breakdown()
+      : "Staffing remains challenging" + breakdown() + " overnight")];
+    case "remains_short": return ["Staffing remains short on night shift."];
+    case "ed_only": return trim(iv(a,a.value,"ed"))
+      ? [sentence("ED staffing " + signed(iv(a,a.value,"ed")) + " overnight")] : [];
+    case "medical_shortages": return [sentence("ED medical staff shortages" +
+      (iv(a,a.value,"detail") ? " (" + trim(iv(a,a.value,"detail")) + ")" : " across AM, PM and ND") + ", contributing to processing delays")];
+    case "improved_still_short": return ["Significant staffing shortages remain overnight, although much improved."];
+    case "skill_mix": return ["Skill-mix challenges overnight."];
+    case "icu_deployed": return ["ICU staff deployed to ED to support SURGE."];
+    case "unable_surge": return ["Unable to consider further SURGE due to staffing."];
+    default: return [];
+  }
+}
+
+function extraSentences(site){
+  var a = peek(site,"extras"); var out=[];
+  (a.values||[]).forEach(function(v){
+    switch(v){
+      case "pts_escalations": out.push("Multiple PTS escalations and shuffling jobs to complete discharges."); break;
+      case "foh_safe": out.push("Strong utilisation of FOH to support SAFE offloads and backflow."); break;
+      case "hotswaps": out.push("HOTSWAPS utilised where possible."); break;
+      case "comms_moh": out.push("Regular COMMS with MOH and ANSW with updated plans."); break;
+      case "comms_pfcc": out.push("Regular COMMS with site PFCC to expedite transfers and ready beds."); break;
+      case "transfers_out": out.push("Transfers out supported flow."); break;
+      case "trolley_overnight": out.push("ED NUM happy to run a trolley bay overnight if required."); break;
+      case "icu_capacity": out.push(sentence("ICU capacity " + (trim(iv(a,v,"detail"))||"tight"))); break;
+      case "icu_available": out.push("ICU capacity available all shift."); break;
+      case "stemi": out.push("STEMI capacity available."); break;
+      case "code_yellow": out.push("Code Yellow continues."); break;
+      case "code_stood_down": out.push(sentence("Code " + (trim(iv(a,v,"which"))||"Yellow") + " stood down" +
+        (iv(a,v,"time") ? " at " + trim(iv(a,v,"time")) : ""))); break;
+      case "huddle": out.push("Huddle held with ED medical team and site execs."); break;
+      case "uber_health": out.push(sentence("Uber Health utilised for " + (trim(iv(a,v,"count"))||"several") + " ED DCs")); break;
+      case "one_to_one": out.push("1:1 offloads with ANSW where possible."); break;
+      case "pts_crew_lost": out.push(sentence("PTS crew lost to " + (trim(iv(a,v,"where"))||"Hunter") +
+        ", impacting discharges")); break;
+      case "escalated_moh": out.push("Escalated to MOH."); break;
+      case "nil_concierge": out.push("Nil DC Concierge / nil ward RMO impacting DCs."); break;
+      case "site_level": out.push(sentence("Site " + (trim(iv(a,v,"level"))||"level unchanged"))); break;
+      case "moc": out.push("Good utilisation of all MoC in ED to manage flow."); break;
+      case "longest_los": if(trim(iv(a,v,"detail"))) out.push(sentence("Longest LOS in department " + trim(iv(a,v,"detail")))); break;
+      case "dc_queries": out.push("DC queries falling off."); break;
+      case "flow_meeting": out.push("Discharges escalated with team leaders at the 15:00 flow meeting."); break;
+      case "backflow": out.push("Patients backflowed where possible to free up acute capacity to support offloads."); break;
+    }
+  });
+  return out;
+}
+
+function generate(site){
+  var parts = []
+    .concat(flowSentence(site))
+    .concat(answSentence(site))
+    .concat(ssuSentences(site))
+    .concat(bohSentence(site))
+    .concat(dischargeSentence(site))
+    .concat(surgeAndCappedSentences(site))
+    .concat(staffingSentence(site))
+    .concat(extraSentences(site));
+  var free = peek(site,"freetext");
+  if(trim(free.inputs.extra)) parts.push(sentence(free.inputs.extra));
+  if(trim(free.inputs.plan)) parts.push("Plan: " + sentence(free.inputs.plan));
+  return parts.filter(Boolean).join(" ");
+}
+function finalTextFor(site){
+  var edited = state.sites[site].edited;
+  return edited != null ? edited : generate(site);
+}
+/* option inputs are stored namespaced ("surgeOption:count") so several
+   selected actions can each keep their own numbers */
+function iv(a, optId, key){
+  var v = a.inputs[optId + ":" + key];
+  return v != null ? v : a.inputs[key];
+}
+
+/* ---------- UI ---------- */
+var $ = function(id){ return document.getElementById(id); };
+var SITE_NAMES = { gosford:"Gosford", wyong:"Wyong" };
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+}
+
+function selectedOptionIds(q, a){
+  /* Q1: severity (value) + when/pattern picks (values) + TOC picks (toc) */
+  if(q.id==="flow") return (a.value ? [a.value] : []).concat(a.values||[]).concat(a.toc||[]);
+  if(q.type==="single") return a.value ? [a.value] : [];
+  if(q.type==="multi") return a.values||[];
+  return [];
+}
+function inputsForQuestion(q, a){
+  var fields = [];
+  selectedOptionIds(q,a).forEach(function(oid){
+    var o = optionById(q, oid);
+    if(o) o.inputs.forEach(function(f){
+      fields.push({key:oid+":"+f.key, label:f.label, placeholder:f.placeholder,
+        ward:/ward|lounge/i.test(f.label),
+        required:!!REQUIRED_INPUTS[q.id+":"+oid+":"+f.key]});
+    });
+  });
+  if(q.modifiers){
+    (a.modifiers||[]).forEach(function(mid){
+      var o = optionById(q, mid);
+      if(o) o.inputs.forEach(function(f){
+        fields.push({key:mid+":"+f.key, label:f.label, placeholder:f.placeholder, ward:false,
+          required:!!REQUIRED_INPUTS[q.id+":"+mid+":"+f.key]});
+      });
+    });
+  }
+  (q.optionalInputs||[]).forEach(function(f){
+    fields.push({key:f.key, label:f.label, placeholder:f.placeholder, ward:false});
+  });
+  return fields;
+}
+
+var pendingFocusKey = null;
+function fieldsHtml(fields, a, owner){
+  var html = '<div class="inputs">';
+  fields.forEach(function(f){
+    var blank = f.required && !trim(a.inputs[f.key]);
+    html += '<div class="field"><label>' + esc(f.label) + (f.required ? " *" : "") + '</label>' +
+      '<input type="text" inputmode="text" autocomplete="off" data-key="' + esc(f.key) + '"' +
+      (owner ? ' data-owner="' + esc(owner) + '"' : "") +
+      (f.ward ? ' list="wardList"' : "") + (blank ? ' class="missing"' : "") +
+      ' placeholder="' + esc(f.placeholder) + '" value="' + esc(a.inputs[f.key]||"") + '"></div>';
+  });
+  return html + "</div>";
+}
+/* Declutter state: which "More options" / groups are open, Q1 progressive
+   reveal, and the preview (collapsed by default on small screens). */
+var expandedMore = {};
+var flowRevealRest = false;
+var previewOpen = (typeof window!=="undefined" && window.innerWidth>860);
+
+function chipBtn(o, attr, pressed){
+  return '<button type="button" class="chip' + (o.label.length>30 ? " wide" : "") +
+    '" ' + attr + '="' + o.id + '" aria-pressed="' + pressed + '">' + esc(o.label) + "</button>";
+}
+function visibleOpts(options, selected, key, limit){
+  if(!limit || options.length<=limit || expandedMore[key]) return options;
+  return options.filter(function(o,i){ return i<limit || selected.indexOf(o.id)>=0; });
+}
+function moreBtn(key, options, selected, limit){
+  if(!limit || options.length<=limit) return "";
+  var hidden = options.slice(limit).filter(function(o){ return selected.indexOf(o.id)<0; });
+  var selectedHidden = options.slice(limit).filter(function(o){ return selected.indexOf(o.id)>=0; }).length;
+  if(!expandedMore[key] && hidden.length===0) return "";
+  var label = expandedMore[key] ? "Show fewer ▴"
+    : "More options" + (selectedHidden ? " (" + selectedHidden + " selected)" : "") + " ▾";
+  return '<button type="button" class="chip more-chip" data-more="' + esc(key) +
+    '" aria-expanded="' + !!expandedMore[key] + '">' + label + "</button>";
+}
+function chipsGrid(options, selected, attr, key, limit, ariaLabel){
+  var html = '<div class="chips" role="group" aria-label="' + esc(ariaLabel||"") + '">';
+  visibleOpts(options, selected, key, limit).forEach(function(o){
+    html += chipBtn(o, attr, selected.indexOf(o.id)>=0);
+  });
+  return html + moreBtn(key, options, selected, limit) + "</div>";
+}
+
+function renderQuestion(){
+  var st = siteState();
+  var idx = Math.min(st.step, QUESTIONS.length-1);
+  st.step = idx;
+  var q = QUESTIONS[idx];
+  var a = answer(q.id);
+  $("progressLabel").textContent = "Question " + (idx+1) + " of " + QUESTIONS.length;
+  $("siteChip").textContent = SITE_NAMES[state.site];
+  $("progressBar").style.width = ((idx+1)/QUESTIONS.length*100) + "%";
+  $("backBtn").disabled = idx===0;
+  $("backBtn").style.opacity = idx===0 ? ".45" : "1";
+  $("nextBtn").textContent = idx===QUESTIONS.length-1 ? "Finish ✓" : "Next →";
+
+  var html = '<h2 class="q-title">' + esc(q.title) + "</h2>";
+
+  function fieldsFor(oid){
+    var o = optionById(q, oid);
+    return o ? o.inputs.map(function(f){
+      return {key:oid+":"+f.key, label:f.label, placeholder:f.placeholder,
+        ward:/ward|lounge/i.test(f.label),
+        required:!!REQUIRED_INPUTS[q.id+":"+oid+":"+f.key]};
+    }) : [];
+  }
+  function groupFields(selectedIds){
+    var fields = [];
+    selectedIds.forEach(function(oid){ fields = fields.concat(fieldsFor(oid)); });
+    return fields.length ? '<div class="group-fields">' + fieldsHtml(fields, a) + "</div>" : "";
+  }
+  function subhead(text){ return '<div class="subhead">' + esc(text) + "</div>"; }
+  /* chips with their fill-in boxes (and any sub-chips) opening inline
+     directly under the tapped chip */
+  function optionStack(options, selected, attr, answerObj, ownerQ){
+    var html = '<div class="option-stack" role="group" aria-label="' + esc(ownerQ.title) + '">';
+    options.forEach(function(o){
+      var pressed = selected.indexOf(o.id)>=0;
+      var hasPanel = pressed && (o.inputs.length || o.sub);
+      html += '<div class="opt-wrap' + (hasPanel ? " wide" : "") + '">' +
+        chipBtn(o, attr, pressed);
+      if(hasPanel){
+        html += '<div class="inline-inputs">';
+        if(o.inputs.length){
+          var fields = o.inputs.map(function(f){
+            return {key:o.id+":"+f.key, label:f.label, placeholder:f.placeholder,
+              ward:/ward|lounge/i.test(f.label),
+              required:!!REQUIRED_INPUTS[ownerQ.id+":"+o.id+":"+f.key]};
+          });
+          html += fieldsHtml(fields, answerObj, ownerQ.id===q.id ? null : ownerQ.id);
+        }
+        if(o.sub){
+          if(o.sub.label) html += '<div class="sub-label">' + esc(o.sub.label) + "</div>";
+          html += '<div class="sub-chips" role="group" aria-label="' + esc(o.sub.label||o.label) + '">';
+          o.sub.options.forEach(function(so){
+            html += '<button type="button" class="chip" data-sub="' +
+              esc(o.id + ":" + o.sub.key + ":" + so.id) + '" aria-pressed="' +
+              (answerObj.inputs[o.id+":"+o.sub.key]===so.id) + '">' + esc(so.label) + "</button>";
+          });
+          html += "</div>";
+        }
+        html += "</div>";
+      }
+      html += "</div>";
+    });
+    return html + "</div>";
+  }
+
+  if(q.type==="text"){
+    html += '<div class="field"><label for="freeExtra">Anything else (optional)</label>' +
+      '<textarea id="freeExtra" data-key="extra" placeholder="e.g. CT scanner issues from 21:20.">' +
+      esc(a.inputs.extra||"") + "</textarea></div>" +
+      '<div class="field" style="margin-top:12px"><label for="freePlan">Plan (optional)</label>' +
+      '<textarea id="freePlan" data-key="plan" style="min-height:56px" placeholder="e.g. SSU to 16 overnight.">' +
+      esc(a.inputs.plan||"") + "</textarea></div>";
+  } else if(q.id==="flow"){
+    /* progressive reveal: How bad -> When -> How long / TOC, same screen */
+    var showWhen = !!(a.value || (a.values||[]).length || (a.modifiers||[]).length || (a.toc||[]).length);
+    var showRest = !!((a.values||[]).length || (a.modifiers||[]).length || (a.toc||[]).length || flowRevealRest);
+    html += subhead("1 · How bad?") +
+      chipsGrid(q.options, a.value?[a.value]:[], "data-sev", "flow-sev", 0, "How bad were the delays?");
+    if(showWhen){
+      html += subhead(q.patterns.title) +
+        chipsGrid(q.patterns.options, a.values||[], "data-pat", "flow-pat", 6, "When / pattern?") +
+        groupFields(a.values||[]);
+      if(!showRest)
+        html += '<button type="button" class="reveal-link" data-reveal="1">Add how long / TOC →</button>';
+    }
+    if(showWhen && showRest){
+      html += subhead(q.modifiers.title) +
+        chipsGrid(q.modifiers.options, a.modifiers||[], "data-mod", "flow-dur", 0, "How long?") +
+        groupFields(a.modifiers||[]);
+      html += subhead(q.toc.title) +
+        chipsGrid(q.toc.options, a.toc||[], "data-toc", "flow-toc", 0, "TOC") +
+        groupFields(a.toc||[]);
+    }
+  } else if(q.id==="answ"){
+    html += chipsGrid(q.options, a.value?[a.value]:[], "data-opt", "answ", 0, q.title);
+    if(a.value) html += groupFields([a.value]);
+    html += '<div class="group-fields">' + fieldsHtml((q.optionalInputs||[]).map(function(f){
+      return {key:f.key, label:f.label, placeholder:f.placeholder, ward:false};
+    }), a) + "</div>";
+    html += subhead(q.modifiers.title) +
+      chipsGrid(q.modifiers.options, a.modifiers||[], "data-mod", "answ-matrix", 0, "Matrix adjustment") +
+      groupFields(a.modifiers||[]);
+  } else if(q.id==="discharges"){
+    /* Site row + ED-accessible row on the one screen */
+    html += subhead("Site") +
+      chipsGrid(q.options, a.value?[a.value]:[], "data-opt", "discharges-site", 8, "Site discharges");
+    html += subhead("ED-accessible wards") +
+      chipsGrid(q.edOptions, a.ed?[a.ed]:[], "data-ed", "discharges-ed", 4, "ED-accessible ward discharges");
+    var numbersOpen = expandedMore["discharges-numbers"] ||
+      trim(a.inputs.by) || trim(a.inputs.actual) || trim(a.inputs.target);
+    html += '<div class="chips" style="margin-top:12px">' +
+      '<button type="button" class="chip more-chip" data-more="discharges-numbers" aria-expanded="' +
+      !!numbersOpen + '">' + (numbersOpen ? "Hide numbers ▴" : "Add numbers (by / actual-target) ▾") +
+      "</button></div>";
+    if(numbersOpen)
+      html += '<div class="group-fields">' + fieldsHtml((q.optionalInputs||[]).map(function(f){
+        return {key:f.key, label:f.label, placeholder:f.placeholder, ward:false};
+      }), a) + "</div>";
+  } else if(q.id==="extras"){
+    /* grouped behind expanders; selected chips stay visible when collapsed */
+    q.groups.forEach(function(group){
+      var key = "extras-" + group.title;
+      var groupOpts = group.ids.map(function(id){ return optionById(q,id); }).filter(Boolean);
+      var selectedInGroup = groupOpts.filter(function(o){ return (a.values||[]).indexOf(o.id)>=0; });
+      html += '<button type="button" class="group-toggle" data-more="' + esc(key) +
+        '" aria-expanded="' + !!expandedMore[key] + '"><span>' + esc(group.title) + "</span>" +
+        '<span class="count">' + (selectedInGroup.length ? selectedInGroup.length + " selected · " : "") +
+        (expandedMore[key] ? "▴" : "▾") + "</span></button>";
+      if(expandedMore[key])
+        html += chipsGrid(groupOpts, a.values||[], "data-opt", key+"-chips", 0, group.title);
+      else if(selectedInGroup.length)
+        html += chipsGrid(selectedInGroup, a.values||[], "data-opt", key+"-sel", 0, group.title + " selected");
+    });
+    var fields = inputsForQuestion(q, a);
+    if(fields.length) html += fieldsHtml(fields, a);
+  } else if(q.id==="surge"){
+    /* SURGE sentence-starters on top, CAPPED section underneath, one Next */
+    html += optionStack(visibleOpts(q.options, a.values||[], "surge", 8),
+      a.values||[], "data-opt", a, q);
+    html += moreBtn("surge", q.options, a.values||[], 8);
+    var ca = answer("capped");
+    html += '<div class="capped-section">' + subhead("CAPPED") +
+      optionStack(CAPPED_QUESTION.options, ca.values||[], "data-capped-opt", ca, CAPPED_QUESTION) +
+      "</div>";
+  } else if(q.id==="staffing"){
+    var selected = a.value ? [a.value] : [];
+    html += '<div class="option-stack" role="group" aria-label="' + esc(q.title) + '">';
+    visibleOpts(q.options, selected, "staffing", 8).forEach(function(o){
+      var pressed = a.value===o.id;
+      html += '<div class="opt-wrap' + (pressed && o.inputs.length ? " wide" : "") + '">' +
+        chipBtn(o, "data-opt", pressed);
+      if(pressed && o.inputs.length)
+        html += '<div class="inline-inputs">' + fieldsHtml(fieldsFor(o.id), a) + "</div>";
+      html += "</div>";
+    });
+    html += "</div>" + moreBtn("staffing", q.options, selected, 8);
+  } else {
+    var sel = q.type==="single" ? (a.value?[a.value]:[]) : (a.values||[]);
+    html += chipsGrid(q.options, sel, "data-opt", q.id, 8, q.title);
+    var fields2 = inputsForQuestion(q, a);
+    if(fields2.length) html += fieldsHtml(fields2, a);
+  }
+  $("questionArea").innerHTML = html;
+
+  /* ward suggestions for this site */
+  $("wardList").innerHTML = WARDS[state.site].map(function(w){
+    return '<option value="' + esc(w) + '"></option>'; }).join("");
+
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-more]"), function(btn){
+    btn.addEventListener("click", function(){
+      var key = btn.getAttribute("data-more");
+      expandedMore[key] = !expandedMore[key];
+      renderQuestion();
+    });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-reveal]"), function(btn){
+    btn.addEventListener("click", function(){ flowRevealRest = true; renderQuestion(); });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-opt]"), function(btn){
+    btn.addEventListener("click", function(){ pickOption(q, btn.getAttribute("data-opt")); });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-capped-opt]"), function(btn){
+    btn.addEventListener("click", function(){
+      var ca = answer("capped");
+      var oid = btn.getAttribute("data-capped-opt");
+      var i = ca.values.indexOf(oid);
+      if(i>=0) ca.values.splice(i,1);
+      else {
+        ca.values.push(oid); deselectConflicts(ca.values, oid, CONFLICTS.capped);
+        var o = optionById(CAPPED_QUESTION, oid);
+        if(o && o.inputs.length) pendingFocusKey = oid + ":" + o.inputs[0].key;
+      }
+      touch(); renderQuestion(); renderSide();
+    });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-sub]"), function(btn){
+    btn.addEventListener("click", function(){
+      var parts = btn.getAttribute("data-sub").split(":");
+      var key = parts[0] + ":" + parts[1];
+      a.inputs[key] = (a.inputs[key]===parts[2]) ? "" : parts[2];
+      touch(); renderQuestion(); renderSide();
+    });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-ed]"), function(btn){
+    btn.addEventListener("click", function(){
+      var eid = btn.getAttribute("data-ed");
+      a.ed = (a.ed===eid) ? null : eid;
+      touch(); renderQuestion(); renderSide();
+    });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-sev]"), function(btn){
+    btn.addEventListener("click", function(){
+      var sid = btn.getAttribute("data-sev");
+      a.value = (a.value===sid) ? null : sid;
+      if(a.value==="consistent"){
+        /* no delays can't also be scattered / clearing / resolved, or have a duration */
+        a.values = (a.values||[]).filter(function(v){
+          return ["scattered","clearing","resolved","good_initially"].indexOf(v)<0; });
+        a.modifiers = [];
+        a.toc = (a.toc||[]).filter(function(v){
+          return ["toc_pct","improving","first_breach","longest_toc"].indexOf(v)<0; });
+      }
+      touch(); renderQuestion(); renderSide();
+    });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-toc]"), function(btn){
+    btn.addEventListener("click", function(){
+      var tid = btn.getAttribute("data-toc");
+      if(!a.toc) a.toc = [];
+      var i = a.toc.indexOf(tid);
+      if(i>=0) a.toc.splice(i,1);
+      else {
+        a.toc.push(tid);
+        deselectConflicts(a.toc, tid, CONFLICTS.flow_toc);
+        if(a.value==="consistent" &&
+           ["toc_pct","improving","first_breach","longest_toc"].indexOf(tid)>=0) a.value = null;
+        if(tid==="longest_toc")
+          a.modifiers = (a.modifiers||[]).filter(function(m){ return m!=="longest"; });
+        var o = optionById(q, tid);
+        if(o && o.inputs.length) pendingFocusKey = tid + ":" + o.inputs[0].key;
+      }
+      touch(); renderQuestion(); renderSide();
+    });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-pat]"), function(btn){
+    btn.addEventListener("click", function(){
+      var pid = btn.getAttribute("data-pat");
+      var i = a.values.indexOf(pid);
+      if(i>=0) a.values.splice(i,1);
+      else {
+        a.values.push(pid);
+        deselectConflicts(a.values, pid, CONFLICTS.flow_patterns);
+        if(a.value==="consistent" &&
+           ["scattered","clearing","resolved","good_initially"].indexOf(pid)>=0) a.value = null;
+        var o = optionById(q, pid);
+        if(o && o.inputs.length) pendingFocusKey = pid + ":" + o.inputs[0].key;
+      }
+      touch(); renderQuestion(); renderSide();
+    });
+  });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-mod]"), function(btn){
+    btn.addEventListener("click", function(){
+      var mid = btn.getAttribute("data-mod");
+      var i = a.modifiers.indexOf(mid);
+      if(i>=0) a.modifiers.splice(i,1);
+      else {
+        a.modifiers.push(mid); deselectConflicts(a.modifiers, mid, CONFLICTS[q.id+"_modifiers"]);
+        if(q.id==="flow" && a.value==="consistent") a.value = null;
+        if(q.id==="flow" && mid==="longest" && a.toc)
+          a.toc = a.toc.filter(function(v){ return v!=="longest_toc"; });
+        var o = optionById(q, mid);
+        if(o && o.inputs.length) pendingFocusKey = mid + ":" + o.inputs[0].key;
+      }
+      touch(); renderQuestion(); renderSide();
+    });
+  });
+  if(pendingFocusKey){
+    var focusEl = $("questionArea").querySelector('[data-key="' + pendingFocusKey + '"]');
+    pendingFocusKey = null;
+    if(focusEl){ focusEl.focus(); focusEl.select(); }
+  }
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-key]"), function(el){
+    el.addEventListener("input", function(){
+      var owner = el.getAttribute("data-owner");
+      (owner ? answer(owner) : a).inputs[el.getAttribute("data-key")] = el.value;
+      el.classList.toggle("missing", el.classList.contains("missing") && !trim(el.value));
+      touch(); renderSide();
+    });
+  });
+}
+
+function pickOption(q, oid){
+  var a = answer(q.id);
+  if(q.type==="single"){
+    a.value = (a.value===oid) ? null : oid;
+    touch();
+    var o = optionById(q, oid);
+    if(a.value && o && o.inputs.length && q.id==="staffing")
+      pendingFocusKey = oid + ":" + o.inputs[0].key;
+    /* never auto-advance past Timing modifiers (Q1) — Next moves on */
+    if(a.value && (!o || o.inputs.length===0) && !q.modifiers &&
+       !(q.optionalInputs&&q.optionalInputs.length)){
+      advance(); return;
+    }
+    renderQuestion(); renderSide();
+  } else {
+    var i = a.values.indexOf(oid);
+    if(i>=0) a.values.splice(i,1);
+    else {
+      a.values.push(oid); deselectConflicts(a.values, oid, CONFLICTS[q.id]);
+      var o2 = optionById(q, oid);
+      if(q.id==="surge" && o2 && o2.inputs.length)
+        pendingFocusKey = oid + ":" + o2.inputs[0].key;
+    }
+    touch(); renderQuestion(); renderSide();
+  }
+}
+function advance(){
+  var st = siteState();
+  if(st.step < QUESTIONS.length-1){
+    st.step++; saveState(); renderQuestion(); renderSide();
+    window.scrollTo(0,0);
+  }
+  else { toast(SITE_NAMES[state.site] + " snapshot ready — copy it below, or switch site."); renderSide(); }
+}
+function touch(){
+  /* answers changed: hand-edited text no longer matches, keep it but flag via note;
+     generated preview always reflects answers */
+  saveState();
+}
+
+function answerSummary(site, q){
+  var a = peek(site, q.id);
+  if(q.type==="text"){
+    var bits=[];
+    if(trim(a.inputs.extra)) bits.push(trim(a.inputs.extra));
+    if(trim(a.inputs.plan)) bits.push("Plan: " + trim(a.inputs.plan));
+    return bits.join(" ");
+  }
+  var labels = selectedOptionIds(q,a).map(function(oid){
+    if(oid==="between") return "Between (period)";
+    var o = optionById(q,oid); return o ? o.label.replace(/…/g,"").trim() : oid;
+  });
+  if(q.id==="discharges" && a.ed){
+    var edOpt = optionById(q, a.ed);
+    labels.push("ED: " + (edOpt ? edOpt.label : a.ed));
+  }
+  if(q.id==="surge"){
+    (peek(site,"capped").values||[]).forEach(function(oid){
+      var co = optionById(CAPPED_QUESTION, oid);
+      labels.push("CAPPED: " + (co ? co.label.replace(/…/g,"").trim() : oid));
+    });
+  }
+  if(q.modifiers && a.modifiers && a.modifiers.length){
+    a.modifiers.forEach(function(mid){
+      var o=optionById(q,mid); if(o) labels.push(o.label.replace(/…/g,"").trim());
+    });
+  }
+  return labels.join("; ");
+}
+function answeredCount(site){
+  return QUESTIONS.filter(function(q){ return answerSummary(site,q); }).length;
+}
+
+function missingInputs(site){
+  /* hand-edited text is the user's own — don't second-guess it */
+  if(state.sites[site].edited != null &&
+     state.sites[site].edited !== generate(site)) return [];
+  var missing = [];
+  QUESTIONS.concat([CAPPED_QUESTION]).forEach(function(q){
+    var a = peek(site, q.id);
+    var picked = selectedOptionIds(q,a).concat(a.modifiers||[]);
+    picked.forEach(function(oid){
+      var o = optionById(q, oid); if(!o) return;
+      o.inputs.forEach(function(f){
+        if(REQUIRED_INPUTS[q.id+":"+oid+":"+f.key] && !trim(iv(a,oid,f.key)))
+          missing.push(SITE_NAMES[site] + " — " + q.title.replace(/\?$/,"") + ": " + f.label);
+      });
+    });
+    /* SURGE sub-choices that are part of the sentence-starter */
+    if(q.id==="surge"){
+      if(picked.indexOf("ward_closed")>=0 && !trim(a.inputs["ward_closed:behind"]))
+        missing.push(SITE_NAMES[site] + " — SURGE: Behind (discharges / transfers out)");
+      if(picked.indexOf("unable_reduce")>=0 &&
+         !trim(a.inputs["unable_reduce:reason"]) && !trim(a.inputs["unable_reduce:reason_text"]))
+        missing.push(SITE_NAMES[site] + " — SURGE: Due to (reason unable to reduce)");
+    }
+  });
+  return missing;
+}
+function showMissing(missing){
+  var note = $("missingNote");
+  if(!missing.length){ note.classList.remove("show"); note.textContent=""; return; }
+  note.textContent = "Before copying, add: " + missing.join("; ") +
+    ". Or Skip / change that answer if it doesn't apply.";
+  note.classList.add("show");
+}
+function renderSide(){
+  var site = state.site, name = SITE_NAMES[site];
+  document.body.setAttribute("data-site", site);
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(tab){
+    tab.setAttribute("aria-selected", tab.getAttribute("data-site")===site ? "true" : "false");
+  });
+  ["gosford","wyong"].forEach(function(s){
+    var n = answeredCount(s);
+    $("done-"+s).textContent = n ? "· " + n + "/" + QUESTIONS.length : "";
+  });
+  $("previewHeading").textContent = "Preview — " + name;
+  $("finalHeading").textContent = name + " final paragraph";
+  $("copySiteBtn").textContent = "Copy " + name;
+  updateClearBtn();
+
+  $("previewBody").style.display = previewOpen ? "" : "none";
+  $("previewToggle").textContent = previewOpen ? "Hide preview" : "Show preview";
+  $("previewToggle").setAttribute("aria-expanded", previewOpen ? "true" : "false");
+  var generated = generate(site);
+  var preview = $("previewText");
+  if(generated){
+    preview.textContent = generated;
+    preview.classList.remove("empty");
+    var words = generated.split(/\s+/).length;
+    var sentences = (generated.match(/[.!?](\s|$)/g)||[]).length;
+    $("wordCount").textContent = sentences + (sentences===1?" sentence":" sentences") + " · " + words + " words";
+  } else {
+    preview.textContent = "Your paragraph will appear here as you answer.";
+    preview.classList.add("empty");
+    $("wordCount").textContent = "";
+  }
+
+  var edited = state.sites[site].edited;
+  var finalEl = $("finalText");
+  if(document.activeElement !== finalEl){
+    finalEl.value = edited != null ? edited : generated;
+  }
+  $("editedNote").classList.toggle("show", edited != null && edited !== generated);
+  showMissing(missingInputs(site));
+
+  /* review list */
+  var st = siteState();
+  $("reviewList").innerHTML = QUESTIONS.map(function(q,i){
+    var summary = answerSummary(site,q);
+    return '<li class="' + (summary?"answered":"") + (i===st.step?" current":"") + '">' +
+      '<button type="button" data-step="' + i + '"><span class="num">' + (i+1) + '</span>' +
+      '<span><span class="r-title">' + esc(q.title) + '</span>' +
+      '<span class="r-answer">' + esc(summary || "Not mentioned") + "</span></span></button></li>";
+  }).join("");
+  Array.prototype.forEach.call($("reviewList").querySelectorAll("[data-step]"), function(btn){
+    btn.addEventListener("click", function(){
+      siteState().step = parseInt(btn.getAttribute("data-step"),10);
+      saveState(); renderQuestion(); renderSide();
+      window.scrollTo(0,0);
+    });
+  });
+
+  /* PTS chips */
+  $("ptsChips").innerHTML = PTS_OPTIONS.map(function(o){
+    return '<button type="button" class="chip" data-pts="' + o.id + '" aria-pressed="' +
+      (state.pts===o.id) + '">' + esc(o.label) + "</button>";
+  }).join("");
+  Array.prototype.forEach.call($("ptsChips").querySelectorAll("[data-pts]"), function(btn){
+    btn.addEventListener("click", function(){
+      state.pts = btn.getAttribute("data-pts"); saveState(); renderSide();
+    });
+  });
+}
+
+function renderAll(){ renderQuestion(); renderSide(); }
+
+/* ---------- copy ---------- */
+function copyText(text, label, fallbackEl){
+  if(!trim(text)){ toast("Nothing to copy yet — answer a few questions first."); return; }
+  function done(){ toast(label + " copied — ready to paste into the report."); }
+  function fallback(){
+    if(fallbackEl){
+      fallbackEl.focus(); fallbackEl.select();
+      try{ if(document.execCommand("copy")){ done(); return; } }catch(e){}
+      toast("Copy blocked here — the text is selected, press Ctrl+C / long-press to copy.");
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position="fixed"; ta.style.opacity="0";
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      try{ if(document.execCommand("copy")){ done(); } else toast("Copy blocked — long-press the paragraph to copy."); }
+      catch(e){ toast("Copy blocked — long-press the paragraph to copy."); }
+      document.body.removeChild(ta);
+    }
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else fallback();
+}
+
+/* ---------- events ---------- */
+Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(tab){
+  tab.addEventListener("click", function(){
+    disarmClear(); /* switching sites always disarms the Clear button */
+    state.site = tab.getAttribute("data-site"); saveState(); renderAll();
+  });
+});
+$("backBtn").addEventListener("click", function(){
+  var st = siteState();
+  if(st.step>0){ st.step--; saveState(); renderQuestion(); renderSide();
+    window.scrollTo(0,0); }
+});
+$("skipBtn").addEventListener("click", function(){
+  var q = QUESTIONS[siteState().step];
+  var a = answer(q.id);
+  a.value = null; a.values = []; a.modifiers = []; a.toc = []; a.ed = null;
+  if(q.id==="surge"){ var ca = answer("capped"); ca.values = []; }
+  if(q.type==="text"){ a.inputs.extra=""; a.inputs.plan=""; }
+  touch(); advance();
+});
+$("nextBtn").addEventListener("click", advance);
+$("finalText").addEventListener("input", function(){
+  state.sites[state.site].edited = $("finalText").value;
+  saveState();
+  $("editedNote").classList.toggle("show",
+    state.sites[state.site].edited !== generate(state.site));
+});
+$("previewToggle").addEventListener("click", function(){
+  previewOpen = !previewOpen; renderSide();
+});
+$("regenBtn").addEventListener("click", function(){
+  state.sites[state.site].edited = null; saveState(); renderSide();
+  toast("Reset to the generated paragraph.");
+});
+$("copySiteBtn").addEventListener("click", function(){
+  var missing = missingInputs(state.site);
+  if(missing.length){
+    showMissing(missing);
+    toast("A number is missing — see the note above the copy buttons.");
+    return;
+  }
+  copyText(finalTextFor(state.site), SITE_NAMES[state.site] + " snapshot", $("finalText"));
+});
+$("copyBothBtn").addEventListener("click", function(){
+  var empty = ["gosford","wyong"].filter(function(s){ return !trim(finalTextFor(s)); });
+  if(empty.length===2){ toast("Nothing to copy yet — answer a few questions first."); return; }
+  if(empty.length===1){
+    var doneSite = empty[0]==="gosford" ? "wyong" : "gosford";
+    toast(SITE_NAMES[empty[0]] + " is empty — do " + SITE_NAMES[empty[0]] +
+      " first, or use “Copy " + SITE_NAMES[doneSite] + "” for just that site.");
+    return;
+  }
+  var missing = missingInputs("gosford").concat(missingInputs("wyong"));
+  if(missing.length){
+    showMissing(missing);
+    toast("A number is missing — see the note above the copy buttons.");
+    return;
+  }
+  var parts = ["gosford","wyong"].map(function(s){
+    return SITE_NAMES[s] + ":\n" + trim(finalTextFor(s));
+  });
+  var pts = PTS_OPTIONS.filter(function(o){ return o.id===state.pts; })[0];
+  if(pts) parts.push("PTS Capacity: " + pts.label);
+  copyText(parts.join("\n\n"), "Gosford + Wyong + PTS", null);
+});
+/* Clear button: double-tap to clear the current site only, same pattern as
+   Instant Reminders' Clear Completed — first tap arms it red for ~2.5s,
+   second tap in that window clears; otherwise it resets on its own. */
+var clearArmed = false, clearTimer = null;
+function updateClearBtn(){
+  var btn = $("clearBtn");
+  btn.classList.toggle("armed", clearArmed);
+  btn.textContent = clearArmed
+    ? "Double-tap to clear " + SITE_NAMES[state.site]
+    : "Clear " + SITE_NAMES[state.site];
+}
+function disarmClear(){
+  clearArmed = false;
+  if(clearTimer){ clearTimeout(clearTimer); clearTimer = null; }
+}
+$("clearBtn").addEventListener("click", function(){
+  if(!clearArmed){
+    clearArmed = true;
+    updateClearBtn();
+    clearTimer = setTimeout(function(){ disarmClear(); updateClearBtn(); }, 2500);
+    return;
+  }
+  disarmClear();
+  /* only this site: answers, hand-edited paragraph and saved draft go,
+     back to question 1; the other site is untouched */
+  state.sites[state.site] = blankSite();
+  state.sites[state.site].surgeCappedMerged = true;
+  saveState(); renderAll();
+  window.scrollTo(0,0);
+  toast(SITE_NAMES[state.site] + " cleared — fresh start.");
+});
+
+loadState();
+renderAll();
+</script>
+</body>
+</html>
