@@ -258,8 +258,10 @@ var QUESTIONS = [
     opt("custom_length","Custom length…",[inp("text","Length of delays (your words)","up to 2.5hrs")]),
     opt("longest","Longest delay…",[inp("duration","Longest delay (duration)","2.5hrs")])
   ],
-  /* 2) when — stored in answer.values; the last five sit in More options */
+  /* 2) when — stored in answer.values; Throughout the shift leads as the
+     main timing for TOC delays, the last four sit in More options */
   patterns:{ title:"2 · When?", options:[
+    opt("throughout","Throughout the shift"),
     opt("early","Early in the shift"),
     opt("late_afternoon","Late afternoon"),
     opt("early_evening","Early evening"),
@@ -268,7 +270,6 @@ var QUESTIONS = [
     opt("on_off","On and off"),
     opt("scattered","Scattered"),
     opt("between","Time period…",[inp("from","From (time)","14:00"),inp("to","To (time)","18:00")]),
-    opt("whole","Whole shift"),
     opt("from_time","From…",[inp("time","Delays from (time)","19:30")]),
     opt("clearing","Clearing from…",[inp("clearing_time","Clearing from (time)","19:30")]),
     opt("resolved","Now resolved"),
@@ -545,22 +546,22 @@ var CONFLICTS = {
      alongside a period, and a status (clearing / resolved) alongside
      either. Good-flow-initially stands in for a period of its own. */
   flow_patterns: [["early","late_afternoon"],["early","early_evening"],
-    ["early","later_evening"],["early","most_shift"],["early","whole"],
+    ["early","later_evening"],["early","most_shift"],["early","throughout"],
     ["early","between"],["early","from_time"],["early","good_initially"],
     ["late_afternoon","early_evening"],["late_afternoon","later_evening"],
-    ["late_afternoon","most_shift"],["late_afternoon","whole"],
+    ["late_afternoon","most_shift"],["late_afternoon","throughout"],
     ["late_afternoon","between"],["late_afternoon","from_time"],
     ["late_afternoon","good_initially"],
     ["early_evening","later_evening"],["early_evening","most_shift"],
-    ["early_evening","whole"],["early_evening","between"],
+    ["early_evening","throughout"],["early_evening","between"],
     ["early_evening","from_time"],["early_evening","good_initially"],
-    ["later_evening","most_shift"],["later_evening","whole"],
+    ["later_evening","most_shift"],["later_evening","throughout"],
     ["later_evening","between"],["later_evening","from_time"],
     ["later_evening","good_initially"],
-    ["most_shift","whole"],["most_shift","between"],["most_shift","from_time"],
+    ["most_shift","throughout"],["most_shift","between"],["most_shift","from_time"],
     ["most_shift","good_initially"],
-    ["whole","between"],["whole","from_time"],["whole","good_initially"],
-    ["whole","on_off"],["whole","scattered"],
+    ["throughout","between"],["throughout","from_time"],["throughout","good_initially"],
+    ["throughout","on_off"],["throughout","scattered"],
     ["between","from_time"],["between","good_initially"],["between","clearing"],
     ["from_time","good_initially"],
     ["clearing","resolved"],["clearing","good_initially"]],
@@ -621,7 +622,7 @@ function migrateFlowAnswer(siteStateObj){
   var SEVERITY = ["consistent","minimal","short","moderate","lengthy","significant","extensive",
                   "no_delays","up_to_1","up_to_1_5","up_to_2","up_to_2_5","up_to_3",
                   "up_to_3_5","up_to_4","over_4","custom_length","longest"];
-  var PATTERNS = ["whole","most","start","end","from_time","between","scattered",
+  var PATTERNS = ["whole","throughout","most","start","end","from_time","between","scattered",
                   "clearing","resolved","good_initially",
                   "early","late_afternoon","early_evening","later_evening",
                   "most_shift","on_off"];
@@ -640,7 +641,7 @@ function migrateFlowAnswer(siteStateObj){
       if(!a.inputs["between:to"]) a.inputs["between:to"] = "16:00";
       break;
     case "most_afternoon": a.value = null; addPattern("most"); break;
-    case "whole_shift": a.value = null; addPattern("whole"); break;
+    case "whole_shift": a.value = null; addPattern("throughout"); break;
     case "lengthy_start":
       a.value = "lengthy"; addPattern("start"); addPattern("scattered"); break;
     case "good_initially": a.value = null; addPattern("good_initially"); break;
@@ -696,7 +697,9 @@ function migrateFlowAnswer(siteStateObj){
 
 /* Q1 redesigned around length only: the severity chips and the old
    How-long group are gone, and the severity word is inferred from the
-   length picked. Map a saved severity/duration answer onto a length
+   length picked. A saved "Whole shift" when pick becomes "Throughout
+   the shift" (the same timing, now the lead When chip). Map a saved
+   severity/duration answer onto a length
    (an old duration chip wins over the severity, as it is the more
    specific fact) and old when picks onto the nearest new chip.
    Idempotent: new-format answers pass through unchanged. */
@@ -717,7 +720,7 @@ function migrateFlowLength(siteStateObj){
   else if(FROM_SEVERITY[a.value]) a.value = FROM_SEVERITY[a.value];
   else if(LENGTHS.indexOf(a.value)<0) a.value = null;
   a.modifiers = []; /* length lives in value now; custom/longest text stays in inputs */
-  var FROM_PATTERN = { whole:"whole", most:"most_shift", start:"early",
+  var FROM_PATTERN = { whole:"throughout", throughout:"throughout", most:"most_shift", start:"early",
                        end:"later_evening", scattered:"scattered",
                        clearing:"clearing", resolved:"resolved",
                        from_time:"from_time", between:"between",
@@ -1472,9 +1475,10 @@ function flowSentence(site){
   else if(has("most_shift")){ periodKey = "most_shift"; period = vp(site,"flow:when:most_shift",
     ["most of the shift","for most of the shift","through most of the shift",
      "for the majority of the shift","across most of the shift"]); }
-  else if(has("whole")){ periodKey = "whole"; period = vp(site,"flow:when:whole",
-    ["throughout the whole shift","across the whole shift","for the entire shift",
-     "throughout the shift","all shift","for the duration of the shift"]); }
+  else if(has("throughout")){ periodKey = "throughout"; period = vp(site,"flow:when:throughout",
+    ["throughout the shift","across the shift","through the shift","all shift",
+     "throughout the whole shift","across the whole shift","for the entire shift",
+     "for the duration of the shift"]); }
   else if(has("between") && !has("good_initially")){
     var bf = trim(iv(flow,"between","from")) || "—", bt = trim(iv(flow,"between","to")) || "—";
     periodKey = "between"; period = vp(site,"flow:when:between",
@@ -3009,7 +3013,8 @@ function renderQuestion(){
   } else if(q.id==="flow"){
     /* progressive reveal: How long -> When -> TOC, same screen, no auto-advance.
        Nine standard lengths up front; Custom / Longest in More options.
-       Eight when picks up front; whole/from/clearing/resolved/good-initially in More. */
+       Nine when picks up front, Throughout the shift first;
+       from/clearing/resolved/good-initially in More. */
     var showWhen = !!(a.value || (a.values||[]).length || (a.toc||[]).length);
     var showRest = !!((a.values||[]).length || (a.toc||[]).length || flowRevealRest);
     html += subhead("1 · How long were the delays?") +
@@ -3017,7 +3022,7 @@ function renderQuestion(){
       groupFields(a.value?[a.value]:[]);
     if(showWhen){
       html += subhead(q.patterns.title) +
-        chipsGrid(q.patterns.options, a.values||[], "data-pat", "flow-pat", 8, "When?") +
+        chipsGrid(q.patterns.options, a.values||[], "data-pat", "flow-pat", 9, "When?") +
         groupFields(a.values||[]);
       if(!showRest)
         html += '<button type="button" class="reveal-link" data-reveal="1">Add TOC →</button>';
