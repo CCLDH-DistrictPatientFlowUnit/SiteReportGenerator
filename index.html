@@ -1116,8 +1116,7 @@ var VARIANT_SWAPS = [
   [/\bTOC delays\b/, ["TOC delays","TOC delay times"]],
   [/\{Sev\} delays\b/, ["{Sev} delays","{Sev} delay times"]],
   [/\{sev\} delays\b/, ["{sev} delays","{sev} delay times"]],
-  [/\bcare delays\b/, ["care delays","care delay times"]],
-  [/\bTOC\b/, ["TOC","transfer of care"]]
+  /* TOC is never expanded — it stays "TOC" in every phrasing */
 ];
 /* Swaps that only read naturally inside one option's frames. */
 var KEY_VARIANT_SWAPS = {
@@ -1571,23 +1570,39 @@ function flowSentence(site){
       "TOC delays {sev}{when}",
       "{Sev} TOC delay times{when}",
       "{Sev} delays in TOC{when}",
-      "Transfer of care delays were {sev}{when}",
+      "Delays affecting TOC were {sev}{when}",
       "Delays with TOC {sev}{when}",
       "{Sev} TOC flow delays{when}",
       "TOC delays at {sev} levels{when}",
-      "{Sev} levels of TOC delay{when}"
+      "{Sev} levels of TOC delay{when}",
+      "{Sev} delays affecting TOC{when}",
+      "TOC delay times were {sev}{when}",
+      "{Sev} TOC delays experienced{when}",
+      "Delays to TOC at {sev} levels{when}",
+      "TOC flow delays were {sev}{when}",
+      "{Sev} delays with TOC{when}",
+      "TOC experienced delays at {sev} levels{when}",
+      "{Sev} delay times for TOC{when}"
     ], {Sev:severityWord, sev:sevLower, when:whenSuffix});
   } else if(length || whenPresent){
     base = vfill(site,"flow:delays",[
       "TOC delays{when}", "Delays to TOC{when}", "TOC delays experienced{when}",
       "Delays in TOC{when}", "TOC delay times extended{when}",
-      "Transfer of care delays{when}", "TOC delays noted{when}",
+      "TOC delays recorded{when}", "TOC delays noted{when}",
       "Delays with TOC{when}", "TOC delays present{when}",
       "Extended TOC delays{when}",
       "TOC flow delays{when}",
-      "Delays with transfer of care{when}",
+      "Delays affecting TOC{when}",
       "TOC delays across ED{when}",
-      "ED TOC delays{when}"
+      "ED TOC delays{when}",
+      "TOC delays seen{when}",
+      "TOC delays observed{when}",
+      "Delays experienced with TOC{when}",
+      "TOC delays in the department{when}",
+      "Delays to TOC noted{when}",
+      "TOC delays evident{when}",
+      "Extended delays to TOC{when}",
+      "TOC flow delays noted{when}"
     ], {when:whenSuffix});
   }
 
@@ -1623,7 +1638,7 @@ function flowSentence(site){
     tocClause = vp(site,"flow:toc:strong",
       ["strong TOC performance","TOC performance strong","strong performance against TOC",
        "TOC performing strongly","strong TOC results","TOC performance remained strong",
-       "strong transfer of care performance","TOC well maintained"]);
+       "strong TOC outcomes","TOC well maintained"]);
   if(tocHas("improving")){
     var impTime = trim(iv(flow,"improving","time"));
     var imp = impTime ? vp(site,"flow:toc:improving",
@@ -1651,7 +1666,7 @@ function flowSentence(site){
     var pct = (trim(iv(flow,"toc_pct","pct")) || "—") + "%";
     tocSentence = vp(site,"flow:toc:pct",
       ["TOC " + pct, "TOC at " + pct, "TOC performance " + pct, "TOC recorded at " + pct,
-       "TOC measured at " + pct, "TOC result " + pct, "Transfer of care at " + pct,
+       "TOC measured at " + pct, "TOC result " + pct, "TOC came in at " + pct,
        "TOC sitting at " + pct]);
   }
 
@@ -1664,7 +1679,7 @@ function flowSentence(site){
     var s = base;
     if(!s && (phrases.length || lengthPhrase || status))
       s = vp(site,"flow:fallback",["TOC delays in ED","Delays to TOC in ED","TOC delays experienced in ED",
-        "Delays in TOC across ED","Transfer of care delays in ED"]);
+        "Delays in TOC across ED","TOC delays within ED"]);
     if(s){
       if(lengthPhrase) s += ", " + lengthPhrase;
       if(phrases.length){
