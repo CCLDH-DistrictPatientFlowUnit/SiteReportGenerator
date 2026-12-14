@@ -240,42 +240,42 @@ function inp(key,label,placeholder){ return {key:key,label:label,placeholder:pla
 function opt(id,label,inputs,sub){ return {id:id,label:label,inputs:inputs||[],sub:sub||null}; }
 
 var QUESTIONS = [
-{ id:"flow", title:"Flow / delays", type:"single",
-  hint:"Quick picks on this screen, then Next: how bad, when, how long, and TOC.",
-  /* 1) severity — one consistent scale, least to most; stored in answer.value */
+{ id:"flow", title:"Delays", type:"single",
+  hint:"Quick picks on this screen, then Next: how long, when, and TOC.",
+  /* 1) length only — the severity word is inferred from it when the
+     sentence is generated; stored in answer.value. Custom / Longest
+     sit in More options after the nine standard lengths. */
   options:[
-    opt("consistent","No delays / Consistent flow"),
-    opt("minimal","Minimal delays"),
-    opt("short","Short delays"),
-    opt("moderate","Moderate delays"),
-    opt("lengthy","Lengthy delays"),
-    opt("significant","Significant delays"),
-    opt("extensive","Extensive delays")
-  ],
-  /* 2) when / pattern — stored in answer.values */
-  patterns:{ title:"2 · When?", options:[
-    opt("whole","Whole shift"),
-    opt("most","Most of afternoon/evening"),
-    opt("start","Start of shift"),
-    opt("end","Towards the end"),
-    opt("scattered","Scattered / on and off"),
-    opt("resolved","Now resolved"),
-    opt("from_time","From…",[inp("time","Delays from (time)","19:30")]),
-    opt("between","Between… and…",[inp("from","Between (start time)","14:00"),inp("to","And (end time)","16:00")]),
-    opt("clearing","Clearing from…",[inp("clearing_time","Clearing from (time)","19:30")]),
-    opt("good_initially","Good flow initially…",[inp("time","Delays from (time)","19:30")])
-  ]},
-  /* 3) how long — optional, stored in answer.modifiers */
-  modifiers:{ title:"3 · How long?", options:[
-    opt("under_1hr","Kept to less than 1hr"),
+    opt("no_delays","No delays"),
+    opt("up_to_1","Up to 1hr"),
+    opt("up_to_1_5","Up to 1.5hrs"),
     opt("up_to_2","Up to 2hrs"),
+    opt("up_to_2_5","Up to 2.5hrs"),
     opt("up_to_3","Up to 3hrs"),
-    opt("shy_4","Just shy of 4hrs"),
-    opt("longest","Longest delay…",[inp("duration","Longest delay (duration)","2.5hrs")]),
-    opt("custom_length","Custom length…",[inp("text","Length of delays (your words)","up to 2.5hrs")])
+    opt("up_to_3_5","Up to 3.5hrs"),
+    opt("up_to_4","Up to 4hrs"),
+    opt("over_4","Over 4hrs"),
+    opt("custom_length","Custom length…",[inp("text","Length of delays (your words)","up to 2.5hrs")]),
+    opt("longest","Longest delay…",[inp("duration","Longest delay (duration)","2.5hrs")])
+  ],
+  /* 2) when — stored in answer.values; the last five sit in More options */
+  patterns:{ title:"2 · When?", options:[
+    opt("early","Early in the shift"),
+    opt("late_afternoon","Late afternoon"),
+    opt("early_evening","Early evening"),
+    opt("later_evening","Later in the evening"),
+    opt("most_shift","Most of the shift"),
+    opt("on_off","On and off"),
+    opt("scattered","Scattered"),
+    opt("between","Time period…",[inp("from","From (time)","14:00"),inp("to","To (time)","18:00")]),
+    opt("whole","Whole shift"),
+    opt("from_time","From…",[inp("time","Delays from (time)","19:30")]),
+    opt("clearing","Clearing from…",[inp("clearing_time","Clearing from (time)","19:30")]),
+    opt("resolved","Now resolved"),
+    opt("good_initially","Good flow initially, delays from…",[inp("time","Delays from (time)","19:30")])
   ]},
-  /* 4) TOC — the delays are TOC delays, so it lives here; stored in answer.toc */
-  toc:{ title:"4 · TOC", options:[
+  /* 3) TOC — the delays are TOC delays, so it lives here; stored in answer.toc */
+  toc:{ title:"3 · TOC", options:[
     opt("toc_100","TOC 100%"),
     opt("toc_pct","TOC …%",[inp("pct","TOC %","74")]),
     opt("strong","Strong TOC performance"),
@@ -540,25 +540,32 @@ var REQUIRED_INPUTS = {
    sentences can't both print. Pairs are [picked, deselected] either way round. */
 var CONFLICTS = {
   drivers: [["limited_boh","good_boh"],["low_discharges","slow_discharges"]],
-  /* Q1 patterns: timing picks that contradict each other deselect; a status
-     (clearing / resolved) can sit alongside a timing pick, and scattered can
-     sit alongside start / most / from / between / good-initially. */
-  flow_patterns: [["whole","most"],["whole","start"],["whole","end"],["whole","from_time"],
-    ["whole","between"],["whole","scattered"],["whole","good_initially"],
-    ["most","start"],["most","end"],["most","from_time"],["most","between"],["most","good_initially"],
-    ["start","end"],["start","from_time"],["start","between"],["start","good_initially"],
-    ["end","from_time"],["end","between"],["end","scattered"],["end","good_initially"],
-    ["from_time","between"],["from_time","good_initially"],
-    ["between","good_initially"],["between","clearing"],
+  /* Q1 when: one time period at a time; on-and-off / scattered can sit
+     alongside a period, and a status (clearing / resolved) alongside
+     either. Good-flow-initially stands in for a period of its own. */
+  flow_patterns: [["early","late_afternoon"],["early","early_evening"],
+    ["early","later_evening"],["early","most_shift"],["early","whole"],
+    ["early","between"],["early","from_time"],["early","good_initially"],
+    ["late_afternoon","early_evening"],["late_afternoon","later_evening"],
+    ["late_afternoon","most_shift"],["late_afternoon","whole"],
+    ["late_afternoon","between"],["late_afternoon","from_time"],
+    ["late_afternoon","good_initially"],
+    ["early_evening","later_evening"],["early_evening","most_shift"],
+    ["early_evening","whole"],["early_evening","between"],
+    ["early_evening","from_time"],["early_evening","good_initially"],
+    ["later_evening","most_shift"],["later_evening","whole"],
+    ["later_evening","between"],["later_evening","from_time"],
+    ["later_evening","good_initially"],
+    ["most_shift","whole"],["most_shift","between"],["most_shift","from_time"],
+    ["most_shift","good_initially"],
+    ["whole","between"],["whole","from_time"],["whole","good_initially"],
+    ["whole","on_off"],["whole","scattered"],
+    ["between","from_time"],["between","good_initially"],["between","clearing"],
+    ["from_time","good_initially"],
     ["clearing","resolved"],["clearing","good_initially"]],
   /* Q1 TOC: 100% can't sit with a breach / longest delay / lower % */
   flow_toc: [["toc_100","toc_pct"],["toc_100","first_breach"],["toc_100","longest_toc"],
     ["toc_100","improving"],["toc_100","strong"],["strong","first_breach"],["strong","longest_toc"]],
-  /* Q1 duration: one at a time */
-  flow_modifiers: [["under_1hr","up_to_2"],["under_1hr","up_to_3"],["under_1hr","shy_4"],
-    ["under_1hr","longest"],["under_1hr","custom_length"],["up_to_2","up_to_3"],["up_to_2","shy_4"],["up_to_2","longest"],
-    ["up_to_2","custom_length"],["up_to_3","shy_4"],["up_to_3","longest"],["up_to_3","custom_length"],
-    ["shy_4","longest"],["shy_4","custom_length"],["longest","custom_length"]],
   ssu: [["strong_use","under_used"],["swing","under_used"],
     ["consistent_use","strong_use"],["consistent_use","under_used"],
     ["consistent_use","sitting"],["consistent_use","swing"],
@@ -610,9 +617,13 @@ function migrateFlowAnswer(siteStateObj){
   var a = siteStateObj.answers && siteStateObj.answers.flow;
   if(!a) return;
   a.values = a.values || []; a.modifiers = a.modifiers || []; a.inputs = a.inputs || {};
-  var SEVERITY = ["consistent","minimal","short","moderate","lengthy","significant","extensive"];
+  var SEVERITY = ["consistent","minimal","short","moderate","lengthy","significant","extensive",
+                  "no_delays","up_to_1","up_to_1_5","up_to_2","up_to_2_5","up_to_3",
+                  "up_to_3_5","up_to_4","over_4","custom_length","longest"];
   var PATTERNS = ["whole","most","start","end","from_time","between","scattered",
-                  "clearing","resolved","good_initially"];
+                  "clearing","resolved","good_initially",
+                  "early","late_afternoon","early_evening","later_evening",
+                  "most_shift","on_off"];
   var DURATIONS = ["under_1hr","up_to_2","up_to_3","shy_4","longest","custom_length"];
   function addPattern(id){ if(a.values.indexOf(id)<0) a.values.push(id); }
 
@@ -675,10 +686,60 @@ function migrateFlowAnswer(siteStateObj){
   });
   a.values = keptPatterns;
   /* no-delays can't carry a scattered/status pattern or a duration */
-  if(a.value==="consistent"){
+  if(a.value==="consistent" || a.value==="no_delays"){
     a.values = a.values.filter(function(v){
-      return ["scattered","clearing","resolved","good_initially"].indexOf(v)<0; });
-    a.modifiers = [];
+      return ["scattered","on_off","clearing","resolved","good_initially"].indexOf(v)<0; });
+    if(a.value==="consistent") a.modifiers = [];
+  }
+}
+
+/* Q1 redesigned around length only: the severity chips and the old
+   How-long group are gone, and the severity word is inferred from the
+   length picked. Map a saved severity/duration answer onto a length
+   (an old duration chip wins over the severity, as it is the more
+   specific fact) and old when picks onto the nearest new chip.
+   Idempotent: new-format answers pass through unchanged. */
+function migrateFlowLength(siteStateObj){
+  var a = siteStateObj.answers && siteStateObj.answers.flow;
+  if(!a) return;
+  a.values = a.values || []; a.modifiers = a.modifiers || [];
+  a.toc = a.toc || []; a.inputs = a.inputs || {};
+  var LENGTHS = ["no_delays","up_to_1","up_to_1_5","up_to_2","up_to_2_5",
+                 "up_to_3","up_to_3_5","up_to_4","over_4","custom_length","longest"];
+  var FROM_DURATION = { under_1hr:"up_to_1", up_to_2:"up_to_2", up_to_3:"up_to_3",
+                        shy_4:"up_to_4", longest:"longest", custom_length:"custom_length" };
+  var FROM_SEVERITY = { consistent:"no_delays", minimal:"up_to_1", short:"up_to_1",
+                        moderate:"up_to_2", lengthy:"up_to_3",
+                        significant:"up_to_4", extensive:"over_4" };
+  var duration = a.modifiers.filter(function(m){ return FROM_DURATION[m]; }).pop();
+  if(duration) a.value = FROM_DURATION[duration];
+  else if(FROM_SEVERITY[a.value]) a.value = FROM_SEVERITY[a.value];
+  else if(LENGTHS.indexOf(a.value)<0) a.value = null;
+  a.modifiers = []; /* length lives in value now; custom/longest text stays in inputs */
+  var FROM_PATTERN = { whole:"whole", most:"most_shift", start:"early",
+                       end:"later_evening", scattered:"scattered",
+                       clearing:"clearing", resolved:"resolved",
+                       from_time:"from_time", between:"between",
+                       good_initially:"good_initially",
+                       early:"early", late_afternoon:"late_afternoon",
+                       early_evening:"early_evening", later_evening:"later_evening",
+                       most_shift:"most_shift", on_off:"on_off" };
+  var kept = [];
+  a.values.forEach(function(v){
+    var mapped = FROM_PATTERN[v];
+    if(!mapped || kept.indexOf(mapped)>=0) return;
+    var clash = CONFLICTS.flow_patterns.some(function(pair){
+      return (pair[0]===mapped && kept.indexOf(pair[1])>=0) ||
+             (pair[1]===mapped && kept.indexOf(pair[0])>=0);
+    });
+    if(!clash) kept.push(mapped);
+  });
+  a.values = kept;
+  if(a.value==="no_delays"){
+    a.values = a.values.filter(function(v){
+      return ["scattered","on_off","clearing","resolved","good_initially"].indexOf(v)<0; });
+    a.toc = a.toc.filter(function(v){
+      return ["toc_pct","improving","first_breach","longest_toc"].indexOf(v)<0; });
   }
 }
 
@@ -763,7 +824,7 @@ function migrateTocAnswer(siteStateObj){
     if(!clash && kept.indexOf(v)<0) kept.push(v);
   });
   flow.toc = kept;
-  if(flow.value==="consistent")
+  if(flow.value==="consistent" || flow.value==="no_delays")
     flow.toc = flow.toc.filter(function(v){
       return ["toc_pct","improving","first_breach","longest_toc"].indexOf(v)<0; });
 }
@@ -899,6 +960,7 @@ function loadState(){
           migrateFlowAnswer(state.sites[s]);
           migrateMatrixAdjustment(state.sites[s]);
           migrateTocAnswer(state.sites[s]);
+          migrateFlowLength(state.sites[s]);
           migrateDischargesAndBoh(state.sites[s]);
           migrateSurgeCapped(state.sites[s]);
           migrateSurgeWhereWhen(state.sites[s]);
@@ -1199,8 +1261,6 @@ function frameVariants(key, frame){
       addPhraseVariants(add, frame, phrase);
     } else if(key==="flow:good_initially"){
       add(frame + " this shift");
-    } else if(key==="flow:start_scattered"){
-      if(/(throughout|remainder)$/.test(frame)) add(frame + " this shift");
     } else if(!sitePhrase && tailEligible(frame)){
       var lead = leadEligible(key, frame);
       if(/throughout$/.test(frame)){
@@ -1227,8 +1287,7 @@ function frameVariants(key, frame){
 /* Small joining components stay as written — the sentence around them
    carries the 30+ phrasings. */
 function isComponentKey(key){
-  return /^flow:(timing|duration|status|lead):/.test(key) ||
-    key==="flow:scattered_suffix" ||
+  return /^flow:(when|length|status|lead):/.test(key) ||
     (/^flow:toc:/.test(key) && key!=="flow:toc:pct") ||
     /^discharges:phrase:/.test(key) ||
     key==="discharges:joiner" || key==="capped:joiner" ||
@@ -1343,46 +1402,129 @@ function driverPhrase(site, id, a){ var inputs=a.inputs; function g(k){ return i
 function flowSentence(site){
   var flow = peek(site,"flow"), drivers = peek(site,"drivers");
   var out = [];
-  var severity = flow.value;
+  var length = flow.value;
   var patterns = flow.values || [];
   function has(id){ return patterns.indexOf(id) >= 0; }
 
+  /* The severity word is inferred from the length picked — Jordan just
+     picks how long, the sentence says how bad that reads. */
   var severityWord = {
-    minimal:"Minimal", short:"Short", moderate:"Moderate",
-    lengthy:"Lengthy", significant:"Significant", extensive:"Extensive"
-  }[severity] || "";
+    up_to_1:"Short", up_to_1_5:"Short to moderate", up_to_2:"Moderate",
+    up_to_2_5:"Moderate to lengthy", up_to_3:"Lengthy",
+    up_to_3_5:"Lengthy to significant", up_to_4:"Significant",
+    over_4:"Extensive"
+  }[length] || "";
   var sevLower = severityWord.toLowerCase();
-  var positive = (severity==="consistent" || severity==="minimal");
+  var positive = (length==="no_delays");
 
-  /* timing phrase (status — clearing/resolved — is appended later) */
-  var timing = "", timingKey = "";
-  if(has("whole")){ timingKey = "whole"; timing = vp(site,"flow:timing:whole",
-    ["throughout the whole shift","across the whole shift","for the entire shift","throughout the shift","all shift","for the duration of the shift"]); }
-  else if(has("most")){ timingKey = "most"; timing = vp(site,"flow:timing:most",
-    ["most of the afternoon/evening","for most of the afternoon and evening","through much of the afternoon/evening","for the majority of the afternoon/evening","across most of the afternoon/evening"]); }
-  else if(has("start") && (!has("scattered") || severity==="consistent")){ timingKey = "start"; timing = vp(site,"flow:timing:start",
-    ["at the start of the shift","early in the shift","at commencement of shift","in the early part of the shift","at the beginning of the shift"]); }
-  else if(has("end")){ timingKey = "end"; timing = vp(site,"flow:timing:end",
-    ["towards the end of the shift","toward the end of the shift","later in the shift","in the latter part of the shift","towards shift end"]); }
-  else if(has("from_time") && !has("good_initially")){
-    var ft = trim(iv(flow,"from_time","time")) || "later in the shift";
-    timingKey = "from_time"; timing = vp(site,"flow:timing:from_time",
-      ["from " + ft, "from " + ft + " onwards", "from " + ft + " onward",
-       "commencing " + ft, "starting at " + ft]);
-  }
-  else if(has("between")){
+  /* when phrase (status — clearing/resolved — is appended later).
+     On-and-off / scattered ride along with a time period when both are
+     picked, and stand as the timing when picked on their own. */
+  var period = "", periodKey = "";
+  if(has("early")){ periodKey = "early"; period = vp(site,"flow:when:early",
+    ["early in the shift","at the start of the shift","early on in the shift",
+     "in the early part of the shift","at commencement"]); }
+  else if(has("late_afternoon")){ periodKey = "late_afternoon"; period = vp(site,"flow:when:late_afternoon",
+    ["late afternoon","in the late afternoon","through late afternoon","during late afternoon"]); }
+  else if(has("early_evening")){ periodKey = "early_evening"; period = vp(site,"flow:when:early_evening",
+    ["early evening","in the early evening","through early evening","during early evening"]); }
+  else if(has("later_evening")){ periodKey = "later_evening"; period = vp(site,"flow:when:later_evening",
+    ["later in the evening","later this evening","in the later part of the evening",
+     "towards the later evening"]); }
+  else if(has("most_shift")){ periodKey = "most_shift"; period = vp(site,"flow:when:most_shift",
+    ["most of the shift","for most of the shift","through most of the shift",
+     "for the majority of the shift","across most of the shift"]); }
+  else if(has("whole")){ periodKey = "whole"; period = vp(site,"flow:when:whole",
+    ["throughout the whole shift","across the whole shift","for the entire shift",
+     "throughout the shift","all shift","for the duration of the shift"]); }
+  else if(has("between") && !has("good_initially")){
     var bf = trim(iv(flow,"between","from")) || "—", bt = trim(iv(flow,"between","to")) || "—";
-    timingKey = "between"; timing = vp(site,"flow:timing:between",
+    periodKey = "between"; period = vp(site,"flow:when:between",
       ["between " + bf + " and " + bt, "from " + bf + " to " + bt,
        "over the " + bf + "–" + bt + " period", "during " + bf + "–" + bt]);
   }
-  var timingSuffix = timing ? " " + timing : "";
+  else if(has("from_time") && !has("good_initially")){
+    var ft = trim(iv(flow,"from_time","time")) || "later in the shift";
+    periodKey = "from_time"; period = vp(site,"flow:when:from_time",
+      ["from " + ft, "from " + ft + " onwards", "from " + ft + " onward",
+       "commencing " + ft, "starting at " + ft]);
+  }
+  var scattered = has("scattered"), onOff = has("on_off");
+  var whenSuffix = "";
+  if(period){
+    whenSuffix = " " + period +
+      (scattered && onOff ? ", scattered on and off"
+       : scattered ? ", scattered" : onOff ? ", on and off" : "");
+  } else if(scattered && onOff){
+    whenSuffix = ", " + vp(site,"flow:when:scattered_on_off",
+      ["scattered on and off throughout the shift",
+       "scattered on and off across the shift",
+       "scattered, on and off through the shift",
+       "on and off, scattered throughout the shift"]);
+  } else if(scattered){
+    whenSuffix = ", " + vp(site,"flow:when:scattered",
+      ["scattered throughout the shift","scattered across the shift",
+       "scattered through the shift","scattered on and off throughout the shift"]);
+  } else if(onOff){
+    whenSuffix = ", " + vp(site,"flow:when:on_off",
+      ["on and off throughout the shift","on and off across the shift",
+       "intermittently throughout the shift","on and off through the shift"]);
+  }
+  var whenPresent = !!whenSuffix;
+
+  /* length phrase — the picked length always appears in the sentence
+     (except No delays, where there is no length to state) */
+  var lengthPhrase = "";
+  if(length==="up_to_1") lengthPhrase = vp(site,"flow:length:up_to_1",
+    ["kept under 1hr","up to 1hr at times","kept to less than 1hr","under 1hr at worst",
+     "up to 1hr at peak","contained within 1hr","no more than 1hr at times","within 1hr throughout"]);
+  else if(length==="up_to_1_5") lengthPhrase = vp(site,"flow:length:up_to_1_5",
+    ["up to 1.5hrs at times","reaching up to 1.5hrs","up to 1.5hrs at peak","with delays up to 1.5hrs",
+     "at times up to 1.5hrs","extending to 1.5hrs at times","peaking at 1.5hrs","as long as 1.5hrs at times"]);
+  else if(length==="up_to_2") lengthPhrase = vp(site,"flow:length:up_to_2",
+    ["up to 2hrs at times","reaching up to 2hrs","up to 2hrs at peak","with delays up to 2hrs",
+     "at times up to 2hrs","extending to 2hrs at times","peaking at 2hrs","as long as 2hrs at times"]);
+  else if(length==="up_to_2_5") lengthPhrase = vp(site,"flow:length:up_to_2_5",
+    ["up to 2.5hrs at times","reaching up to 2.5hrs","up to 2.5hrs at peak","with delays up to 2.5hrs",
+     "at times up to 2.5hrs","extending to 2.5hrs at times","peaking at 2.5hrs","as long as 2.5hrs at times"]);
+  else if(length==="up_to_3") lengthPhrase = vp(site,"flow:length:up_to_3",
+    ["up to 3hrs at times","reaching up to 3hrs","up to 3hrs at peak","with delays up to 3hrs",
+     "at times up to 3hrs","extending to 3hrs at times","peaking at 3hrs","as long as 3hrs at times"]);
+  else if(length==="up_to_3_5") lengthPhrase = vp(site,"flow:length:up_to_3_5",
+    ["up to 3.5hrs at times","reaching up to 3.5hrs","up to 3.5hrs at peak","with delays up to 3.5hrs",
+     "at times up to 3.5hrs","extending to 3.5hrs at times","peaking at 3.5hrs","as long as 3.5hrs at times"]);
+  else if(length==="up_to_4") lengthPhrase = vp(site,"flow:length:up_to_4",
+    ["up to 4hrs at times","reaching up to 4hrs","up to 4hrs at peak","with delays up to 4hrs",
+     "at times up to 4hrs","extending to 4hrs at times","peaking at 4hrs","as long as 4hrs at times"]);
+  else if(length==="over_4") lengthPhrase = vp(site,"flow:length:over_4",
+    ["over 4hrs at times","exceeding 4hrs at times","beyond 4hrs at peak","with delays over 4hrs",
+     "at times over 4hrs","extending beyond 4hrs at times","over four hours at times",
+     "more than 4hrs at worst"]);
+  else if(length==="longest" && trim(iv(flow,"longest","duration"))){
+    var ld = trim(iv(flow,"longest","duration"));
+    lengthPhrase = vp(site,"flow:length:longest",
+      ["longest delay " + ld, "longest delay of " + ld, "with the longest delay " + ld,
+       "longest TOC delay " + ld, "peaking at " + ld + " for the longest delay",
+       "maximum delay " + ld, "longest wait " + ld, "delay times up to " + ld + " at longest"]);
+  }
+  else if(length==="custom_length" && trim(iv(flow,"custom_length","text"))){
+    /* Jordan's own words, tidied to sit after the comma: strip a trailing
+       full stop, lower-case a leading capital (not an acronym), and add
+       "at times" unless he already ended with a qualifier */
+    var custom = trim(iv(flow,"custom_length","text"))
+      .replace(/\s+/g," ").replace(/[.,;]+$/,"").trim();
+    if(custom && /^[A-Z][a-z]/.test(custom))
+      custom = custom.charAt(0).toLowerCase() + custom.slice(1);
+    var hasQualifier = /\b(at times|at peak( times)?|at worst|at its worst|at busiest|throughout( the shift)?|for most of the shift|most of the shift|on and off)$/i.test(custom);
+    lengthPhrase = custom + (hasQualifier ? "" : " at times");
+  }
 
   var base = "";
-  if(has("good_initially")){
-    /* good flow first, then delays — severity word rides on the delays */
-    var delaysPhrase = (has("scattered") ? "scattered " : "") +
-      (severityWord ? sevLower + " TOC " : "TOC ") + "delays";
+  if(has("good_initially") && length!=="no_delays"){
+    /* good flow first, then delays — inferred severity rides on the delays */
+    var delaysPhrase = (scattered ? "scattered " : "") +
+      (severityWord ? sevLower + " TOC " : "TOC ") + "delays" +
+      (onOff ? " on and off" : "");
     base = vfill(site,"flow:good_initially",[
       "Good flow initially, with {delays} from {time}",
       "Flow was good initially before {delays} from {time}",
@@ -1399,150 +1541,59 @@ function flowSentence(site){
       "Good flow at commencement, with {delays} from {time}"
     ], {delays:delaysPhrase, time:trim(iv(flow,"good_initially","time")) || "later in the shift"});
     positive = false;
-  } else if(severity==="consistent"){
-    base = timing ? vfill(site,"flow:consistent",[
-      "Consistent flow through the department with no delays {timing}",
-      "Consistent flow {timing} with no delays",
-      "No delays, with consistent flow through ED {timing}",
-      "Flow remained consistent {timing} with nil delays",
-      "Consistent flow maintained {timing}, no delays experienced",
-      "Nil delays {timing}, flow consistent through the department",
-      "Flow consistent {timing} with no TOC delays",
-      "Consistent flow through ED {timing} and no delays",
-      "No TOC delays {timing}, with consistent flow maintained",
-      "Steady flow through the department {timing} with no delays"
-    ], {timing:timing})
-    : vp(site,"flow:consistent",[
-      "Consistent flow through the department with no delays",
-      "Consistent flow with no delays",
-      "No delays, with consistent flow through ED",
-      "Flow remained consistent with nil delays",
-      "Consistent flow maintained, no delays experienced",
-      "Nil delays, flow consistent through the department",
-      "Flow consistent with no TOC delays",
-      "Consistent flow through ED and no delays",
-      "No TOC delays, with consistent flow maintained",
-      "Steady flow through the department with no delays"
-    ]);
-  } else if(has("start") && has("scattered")){
-    base = severityWord ? vfill(site,"flow:start_scattered",[
-      "{Sev} TOC delays at the start of the shift, then scattered short delays throughout",
-      "{Sev} delays to TOC early in the shift, then scattered short delays throughout",
-      "TOC delays were {sev} at commencement, then scattered and short throughout",
-      "{Sev} TOC delays early, settling to scattered short delays throughout",
-      "Delays to TOC {sev} at the start, then scattered short delays for the remainder",
-      "{Sev} TOC delays at shift commencement, followed by scattered short delays throughout",
-      "Early {sev} TOC delays, then scattered short delays across the shift",
-      "TOC experienced {sev} delays initially, then scattered short delays throughout",
-      "{Sev} delays in TOC to start, then scattered short delays throughout the shift",
-      "TOC delays {sev} early in the shift, scattered and short thereafter"
-    ], {Sev:severityWord, sev:sevLower})
-    : vp(site,"flow:start_scattered",[
-      "TOC delays at the start of the shift, then scattered short delays throughout",
-      "Delays to TOC early in the shift, then scattered short delays throughout",
-      "TOC delays at commencement, then scattered and short throughout",
-      "TOC delays early, settling to scattered short delays throughout",
-      "Delays to TOC at the start, then scattered short delays for the remainder",
-      "TOC delays at shift commencement, followed by scattered short delays throughout",
-      "Early TOC delays, then scattered short delays across the shift",
-      "TOC delays initially, then scattered short delays throughout",
-      "Delays in TOC to start, then scattered short delays throughout the shift",
-      "TOC delays early in the shift, scattered and short thereafter"
-    ]);
-  } else if(has("scattered") && !timing){
-    base = vfill(site,"flow:scattered",[
-      "Scattered {sevAdj}TOC delays on and off throughout the shift",
-      "Scattered {sevAdj}delays to TOC on and off throughout the shift",
-      "{SevAdj}TOC delays scattered on and off throughout the shift",
-      "{SevAdj}TOC delays scattered across the shift",
-      "Scattered {sevAdj}delays in TOC throughout the shift",
-      "{SevAdj}TOC delays on and off across the shift",
-      "{SevAdj}delays to TOC scattered throughout the shift",
-      "Intermittent {sevAdj}TOC delays throughout the shift",
-      "Scattered {sevAdj}TOC delay times across the shift",
-      "{SevAdj}TOC delays intermittent across the shift"
-    ], {sevAdj:sevLower ? sevLower + " " : "", SevAdj:severityWord ? severityWord + " " : ""});
-  } else if(severityWord || timing || has("scattered")){
-    var scatteredSuffix = has("scattered")
-      ? vp(site,"flow:scattered_suffix",[", scattered on and off", ", scattered throughout",
-          ", on and off", ", intermittently", ", scattered across the period"])
-      : "";
-    if(severityWord){
-      base = vfill(site,"flow:severity",[
-        "{Sev} TOC delays{timing}",
-        "TOC delays were {sev}{timing}",
-        "{Sev} delays to TOC{timing}",
-        "Delays to TOC were {sev}{timing}",
-        "TOC experienced {sev} delays{timing}",
-        "{Sev} delays experienced with TOC{timing}",
-        "TOC delays {sev}{timing}",
-        "{Sev} TOC delay times{timing}",
-        "{Sev} delays in TOC{timing}",
-        "Transfer of care delays were {sev}{timing}",
-        "Delays with TOC {sev}{timing}",
-        "{Sev} TOC flow delays{timing}",
-        "TOC delays at {sev} levels{timing}",
-        "{Sev} levels of TOC delay{timing}"
-      ], {Sev:severityWord, sev:sevLower, timing:timingSuffix});
-    } else {
-      base = vfill(site,"flow:delays",[
-        "TOC delays{timing}", "Delays to TOC{timing}", "TOC delays experienced{timing}",
-        "Delays in TOC{timing}", "TOC delay times extended{timing}",
-        "Transfer of care delays{timing}", "TOC delays noted{timing}",
-        "Delays with TOC{timing}", "TOC delays present{timing}",
-        "Extended TOC delays{timing}",
-        "TOC flow delays{timing}",
-        "Delays with transfer of care{timing}",
-        "TOC delays across ED{timing}",
-        "ED TOC delays{timing}"
-      ], {timing:timingSuffix});
-    }
-    base += scatteredSuffix;
+  } else if(length==="no_delays"){
+    /* no when picked reads as the whole shift; a when scopes the
+       no-delays claim to that period */
+    var noWhen = whenPresent ? whenSuffix : " " + vp(site,"flow:when:no_delays_default",
+      ["throughout the shift","across the shift","all shift","through the shift"]);
+    base = vfill(site,"flow:no_delays",[
+      "Consistent flow through the department with no TOC delays{when}",
+      "Consistent flow{when} with no delays",
+      "No delays{when}, with consistent flow through ED",
+      "Flow remained consistent{when} with nil delays",
+      "Consistent flow maintained{when}, no delays experienced",
+      "Nil delays{when}, flow consistent through the department",
+      "Flow consistent{when} with no TOC delays",
+      "Consistent flow through ED{when} and no delays",
+      "No TOC delays{when}, with consistent flow maintained",
+      "Steady flow through the department{when} with no delays",
+      "Consistent flow maintained{when} and nil TOC delays",
+      "No TOC delay times{when}, flow steady through ED"
+    ], {when:noWhen});
+  } else if(severityWord){
+    base = vfill(site,"flow:severity",[
+      "{Sev} TOC delays{when}",
+      "TOC delays were {sev}{when}",
+      "{Sev} delays to TOC{when}",
+      "Delays to TOC were {sev}{when}",
+      "TOC experienced {sev} delays{when}",
+      "{Sev} delays experienced with TOC{when}",
+      "TOC delays {sev}{when}",
+      "{Sev} TOC delay times{when}",
+      "{Sev} delays in TOC{when}",
+      "Transfer of care delays were {sev}{when}",
+      "Delays with TOC {sev}{when}",
+      "{Sev} TOC flow delays{when}",
+      "TOC delays at {sev} levels{when}",
+      "{Sev} levels of TOC delay{when}"
+    ], {Sev:severityWord, sev:sevLower, when:whenSuffix});
+  } else if(length || whenPresent){
+    base = vfill(site,"flow:delays",[
+      "TOC delays{when}", "Delays to TOC{when}", "TOC delays experienced{when}",
+      "Delays in TOC{when}", "TOC delay times extended{when}",
+      "Transfer of care delays{when}", "TOC delays noted{when}",
+      "Delays with TOC{when}", "TOC delays present{when}",
+      "Extended TOC delays{when}",
+      "TOC flow delays{when}",
+      "Delays with transfer of care{when}",
+      "TOC delays across ED{when}",
+      "ED TOC delays{when}"
+    ], {when:whenSuffix});
   }
-
-  /* how long */
-  var duration = "";
-  if(severity!=="consistent") (flow.modifiers||[]).forEach(function(m){
-    if(m==="under_1hr") duration = vp(site,"flow:duration:under_1hr",
-      ["kept to less than 1hr","kept under 1hr","less than 1hr in duration","under 1hr at worst",
-       "contained to less than 1hr","kept below 1hr","no more than 1hr","within 1hr throughout",
-       "held to less than 1hr","less than an hour at a time"]);
-    if(m==="up_to_2") duration = vp(site,"flow:duration:up_to_2",
-      ["up to 2hrs at times","reaching up to 2hrs","up to 2hrs at peak","with delays up to 2hrs",
-       "at times up to 2hrs","extending to 2hrs at times","up to two hours at times",
-       "peaking at 2hrs","as long as 2hrs at times","up to 2hrs in duration"]);
-    if(m==="up_to_3") duration = vp(site,"flow:duration:up_to_3",
-      ["up to 3hrs at times","reaching up to 3hrs","up to 3hrs at peak","with delays up to 3hrs",
-       "at times up to 3hrs","extending to 3hrs at times","up to three hours at times",
-       "peaking at 3hrs","as long as 3hrs at times","up to 3hrs in duration"]);
-    if(m==="shy_4") duration = vp(site,"flow:duration:shy_4",
-      ["just shy of 4hrs at times","just under 4hrs at times","approaching 4hrs at times",
-       "nearly 4hrs at peak","just shy of four hours at times","up to just shy of 4hrs",
-       "close to 4hrs at worst","just short of 4hrs at times",
-       "reaching just shy of 4hrs","almost 4hrs at times"]);
-    if(m==="longest" && trim(iv(flow,"longest","duration"))){
-      var ld = trim(iv(flow,"longest","duration"));
-      duration = vp(site,"flow:duration:longest",
-        ["longest delay " + ld, "longest delay of " + ld, "with the longest delay " + ld,
-         "longest TOC delay " + ld, "peaking at " + ld + " for the longest delay",
-         "maximum delay " + ld, "longest wait " + ld, "delay times up to " + ld + " at longest"]);
-    }
-    if(m==="custom_length" && trim(iv(flow,"custom_length","text"))){
-      /* Jordan's own words, tidied to sit after the comma: strip a trailing
-         full stop, lower-case a leading capital (not an acronym), and add
-         "at times" unless he already ended with a qualifier */
-      var custom = trim(iv(flow,"custom_length","text"))
-        .replace(/\s+/g," ").replace(/[.,;]+$/,"").trim();
-      if(custom && /^[A-Z][a-z]/.test(custom))
-        custom = custom.charAt(0).toLowerCase() + custom.slice(1);
-      var hasQualifier = /\b(at times|at peak( times)?|at worst|at its worst|at busiest|throughout( the shift)?|for most of the shift|most of the shift|on and off)$/i.test(custom);
-      duration = custom + (hasQualifier ? "" : " at times");
-    }
-  });
 
   /* status, after drivers so it reads "…, driven by …, now resolved" */
   var status = "";
-  if(severity==="consistent") status = "";
+  if(length==="no_delays") status = "";
   else if(has("clearing")){
     var ct = trim(iv(flow,"clearing","clearing_time")) || "later in the shift";
     status = vp(site,"flow:status:clearing",
@@ -1561,7 +1612,7 @@ function flowSentence(site){
   function tocHas(id){ return tocPicks.indexOf(id)>=0; }
   var tocClause = "", tocSentence = "";
   if(tocHas("toc_100")){
-    var tocSuffix = (timing || has("scattered")) ? "" : " throughout the shift";
+    var tocSuffix = (whenPresent || has("good_initially")) ? "" : " throughout the shift";
     tocClause = vp(site,"flow:toc:100",[
       "TOC maintained at 100%" + tocSuffix, "TOC at 100%" + tocSuffix,
       "100% TOC maintained" + tocSuffix, "TOC held at 100%" + tocSuffix,
@@ -1609,13 +1660,13 @@ function flowSentence(site){
   if(goodBoh) driverIds = driverIds.filter(function(d){ return d!=="good_boh" && d!=="limited_boh"; });
   var phrases = driverIds.map(function(d){ return driverPhrase(site, d, drivers); }).filter(Boolean);
 
-  if(base || phrases.length || duration || status || tocClause || tocSentence){
+  if(base || phrases.length || lengthPhrase || status || tocClause || tocSentence){
     var s = base;
-    if(!s && (phrases.length || duration || status))
+    if(!s && (phrases.length || lengthPhrase || status))
       s = vp(site,"flow:fallback",["TOC delays in ED","Delays to TOC in ED","TOC delays experienced in ED",
         "Delays in TOC across ED","Transfer of care delays in ED"]);
     if(s){
-      if(duration) s += ", " + duration;
+      if(lengthPhrase) s += ", " + lengthPhrase;
       if(phrases.length){
         var lead = positive
           ? vp(site,"flow:lead:positive",["despite","notwithstanding","even with","in spite of",
@@ -2729,7 +2780,7 @@ function toast(msg){
 }
 
 function selectedOptionIds(q, a){
-  /* Q1: severity (value) + when/pattern picks (values) + TOC picks (toc) */
+  /* Q1: length (value) + when picks (values) + TOC picks (toc) */
   if(q.id==="flow") return (a.value ? [a.value] : []).concat(a.values||[]).concat(a.toc||[]);
   if(q.type==="single") return a.value ? [a.value] : [];
   if(q.type==="multi") return a.values||[];
@@ -2890,22 +2941,22 @@ function renderQuestion(){
       '<textarea id="freePlan" data-key="plan" style="min-height:56px" placeholder="e.g. SSU to 16 overnight.">' +
       esc(a.inputs.plan||"") + "</textarea></div>";
   } else if(q.id==="flow"){
-    /* progressive reveal: How bad -> When -> How long / TOC, same screen */
-    var showWhen = !!(a.value || (a.values||[]).length || (a.modifiers||[]).length || (a.toc||[]).length);
-    var showRest = !!((a.values||[]).length || (a.modifiers||[]).length || (a.toc||[]).length || flowRevealRest);
-    html += subhead("1 · How bad?") +
-      chipsGrid(q.options, a.value?[a.value]:[], "data-sev", "flow-sev", 0, "How bad were the delays?");
+    /* progressive reveal: How long -> When -> TOC, same screen, no auto-advance.
+       Nine standard lengths up front; Custom / Longest in More options.
+       Eight when picks up front; whole/from/clearing/resolved/good-initially in More. */
+    var showWhen = !!(a.value || (a.values||[]).length || (a.toc||[]).length);
+    var showRest = !!((a.values||[]).length || (a.toc||[]).length || flowRevealRest);
+    html += subhead("1 · How long were the delays?") +
+      chipsGrid(q.options, a.value?[a.value]:[], "data-sev", "flow-len", 9, "How long were the delays?") +
+      groupFields(a.value?[a.value]:[]);
     if(showWhen){
       html += subhead(q.patterns.title) +
-        chipsGrid(q.patterns.options, a.values||[], "data-pat", "flow-pat", 6, "When / pattern?") +
+        chipsGrid(q.patterns.options, a.values||[], "data-pat", "flow-pat", 8, "When?") +
         groupFields(a.values||[]);
       if(!showRest)
-        html += '<button type="button" class="reveal-link" data-reveal="1">Add how long / TOC →</button>';
+        html += '<button type="button" class="reveal-link" data-reveal="1">Add TOC →</button>';
     }
     if(showWhen && showRest){
-      html += subhead(q.modifiers.title) +
-        chipsGrid(q.modifiers.options, a.modifiers||[], "data-mod", "flow-dur", 0, "How long?") +
-        groupFields(a.modifiers||[]);
       html += subhead(q.toc.title) +
         chipsGrid(q.toc.options, a.toc||[], "data-toc", "flow-toc", 0, "TOC") +
         groupFields(a.toc||[]);
@@ -3032,14 +3083,18 @@ function renderQuestion(){
     btn.addEventListener("click", function(){
       var sid = btn.getAttribute("data-sev");
       a.value = (a.value===sid) ? null : sid;
-      if(a.value==="consistent"){
-        /* no delays can't also be scattered / clearing / resolved, or have a duration */
+      if(a.value==="no_delays"){
+        /* no delays can't also be scattered / on and off / clearing /
+           resolved / good-flow-initially, or carry a breach-type TOC pick */
         a.values = (a.values||[]).filter(function(v){
-          return ["scattered","clearing","resolved","good_initially"].indexOf(v)<0; });
-        a.modifiers = [];
+          return ["scattered","on_off","clearing","resolved","good_initially"].indexOf(v)<0; });
         a.toc = (a.toc||[]).filter(function(v){
           return ["toc_pct","improving","first_breach","longest_toc"].indexOf(v)<0; });
       }
+      if(a.value==="longest" && a.toc)
+        a.toc = a.toc.filter(function(v){ return v!=="longest_toc"; });
+      var o = optionById(q, sid);
+      if(a.value && o && o.inputs.length) pendingFocusKey = sid + ":" + o.inputs[0].key;
       touch(); renderQuestion(); renderSide();
     });
   });
@@ -3052,10 +3107,9 @@ function renderQuestion(){
       else {
         a.toc.push(tid);
         deselectConflicts(a.toc, tid, CONFLICTS.flow_toc);
-        if(a.value==="consistent" &&
+        if(a.value==="no_delays" &&
            ["toc_pct","improving","first_breach","longest_toc"].indexOf(tid)>=0) a.value = null;
-        if(tid==="longest_toc")
-          a.modifiers = (a.modifiers||[]).filter(function(m){ return m!=="longest"; });
+        if(tid==="longest_toc" && a.value==="longest") a.value = null;
         var o = optionById(q, tid);
         if(o && o.inputs.length) pendingFocusKey = tid + ":" + o.inputs[0].key;
       }
@@ -3070,8 +3124,8 @@ function renderQuestion(){
       else {
         a.values.push(pid);
         deselectConflicts(a.values, pid, CONFLICTS.flow_patterns);
-        if(a.value==="consistent" &&
-           ["scattered","clearing","resolved","good_initially"].indexOf(pid)>=0) a.value = null;
+        if(a.value==="no_delays" &&
+           ["scattered","on_off","clearing","resolved","good_initially"].indexOf(pid)>=0) a.value = null;
         var o = optionById(q, pid);
         if(o && o.inputs.length) pendingFocusKey = pid + ":" + o.inputs[0].key;
       }
@@ -3085,9 +3139,6 @@ function renderQuestion(){
       if(i>=0) a.modifiers.splice(i,1);
       else {
         a.modifiers.push(mid); deselectConflicts(a.modifiers, mid, CONFLICTS[q.id+"_modifiers"]);
-        if(q.id==="flow" && a.value==="consistent") a.value = null;
-        if(q.id==="flow" && mid==="longest" && a.toc)
-          a.toc = a.toc.filter(function(v){ return v!=="longest_toc"; });
         var o = optionById(q, mid);
         if(o && o.inputs.length) pendingFocusKey = mid + ":" + o.inputs[0].key;
       }
@@ -3117,7 +3168,7 @@ function pickOption(q, oid){
     var o = optionById(q, oid);
     if(a.value && o && o.inputs.length && q.id==="staffing")
       pendingFocusKey = oid + ":" + o.inputs[0].key;
-    /* never auto-advance past Timing modifiers (Q1) — Next moves on */
+    /* never auto-advance past modifier groups — Next moves on */
     if(a.value && (!o || o.inputs.length===0) && !q.modifiers &&
        !(q.optionalInputs&&q.optionalInputs.length)){
       advance(); return;
@@ -3160,7 +3211,7 @@ function answerSummary(site, q){
     return bits.join(" ");
   }
   var labels = selectedOptionIds(q,a).map(function(oid){
-    if(oid==="between") return "Between (period)";
+    if(oid==="between") return "Time period";
     var o = optionById(q,oid); return o ? o.label.replace(/…/g,"").trim() : oid;
   });
   if(q.id==="discharges" && a.ed){
