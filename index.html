@@ -331,6 +331,15 @@ var QUESTIONS = [
     opt("high_influx","High ANSW influx"),
     opt("matrix_spike","Matrix spiked…",[inp("matrix","Matrix (e.g. 15/10)","15/10"),inp("matrix_time","Around (time, optional)","15:00")])
   ],
+  /* Detail picks stored in answer.values: both can sit together (low
+     overall, yet influxes at times). Their boxes are optional — blank
+     just drops the below-target / threshold clause. Low deselects the
+     at/above-target main picks and vice versa; influxes-at-times
+     deselects High ANSW influx so influxes aren't said twice. */
+  extraOptions:[
+    opt("low_presentations","Low ANSW presentations…",[inp("below_target","Below target by (optional)","12")]),
+    opt("influxes_at_times","ANSW influxes at times…",[inp("threshold","Threshold reaching (optional)","14")])
+  ],
   optionalInputs:[inp("actual","Actual (optional)","73"),inp("predicted","Predicted (optional)","67")],
   modifiers:{ title:"Matrix adjustment", options:[
     opt("matrix_adj","Matrix adjustment implemented",[
@@ -1035,7 +1044,8 @@ function peek(site,qid){
 }
 function questionById(qid){ for(var i=0;i<QUESTIONS.length;i++) if(QUESTIONS[i].id===qid) return QUESTIONS[i]; return null; }
 function optionById(q,oid){
-  var all=(q.options||[]).concat(q.patterns?q.patterns.options:[])
+  var all=(q.options||[]).concat(q.extraOptions||[])
+    .concat(q.patterns?q.patterns.options:[])
     .concat(q.modifiers?q.modifiers.options:[])
     .concat(q.toc?q.toc.options:[])
     .concat(q.edOptions?q.edOptions:[]);
@@ -1133,6 +1143,10 @@ var MOST_SHIFT_BARE_ALTERNATIVES = ["majority of the shift","most of the shift",
 var AFTERNOON_ALTERNATIVES = ["most of the afternoon","through the afternoon",
   "throughout the afternoon","across the afternoon","for much of the afternoon"];
 var SITE_ALTERNATIVES = ["across site","site-wide","across the site","throughout site"];
+/* Only crossed into the ANSW influxes-at-times frames, which must stay
+   joinable after "…, however" — so no lead-ins or tails land on them. */
+var AT_TIMES_ALTERNATIVES = ["at times","at intervals","periodically",
+  "from time to time","on and off"];
 
 /* Verb/word swaps that keep the meaning in every frame they appear in. */
 var VARIANT_SWAPS = [
@@ -1301,7 +1315,11 @@ function frameVariants(key, frame){
       SITE_ALTERNATIVES);
     var phrase = nightMatch(frame) || shiftMatch(frame) ||
                  mostShiftMatch(frame) || afternoonMatch(frame);
-    if(phrase){
+    var atTimes = key==="answ:influxes_at_times"
+      ? phraseMatch(frame, /\bat times\b/, AT_TIMES_ALTERNATIVES) : null;
+    if(atTimes){
+      addPhraseVariants(add, frame, atTimes);
+    } else if(phrase){
       addPhraseVariants(add, frame, phrase);
     } else if(key==="flow:good_initially"){
       add(frame + " this shift");
@@ -1336,7 +1354,8 @@ function isComponentKey(key){
     /^discharges:phrase:/.test(key) ||
     key==="discharges:joiner" || key==="capped:joiner" ||
     key==="staffing:breakdown" ||
-    /^answ:matrix_adj:threshold/.test(key);
+    /^answ:matrix_adj:threshold/.test(key) ||
+    /^answ:(low_presentations|influxes_at_times):/.test(key);
 }
 function expandVariants(key, arr){
   if(!arr || arr.length<=1 || isComponentKey(key)) return arr;
@@ -1855,53 +1874,150 @@ var ANSW_TEMPLATES = {
     "ANSW presentations arriving in high influxes{nums}","Strong ANSW influxes across the shift{nums}",
     "High ambulance influxes{nums}","Waves of ANSW presentations{nums}"]
 };
+/* Low presentations / influxes at times: fragments (no full stop) so the
+   pair can join as one "…, however …" sentence; alone, sentence()
+   stands each up. Every frame carries a shift or at-times phrase, so
+   expansion crosses those synonyms instead of adding lead-ins/tails
+   that would break the join. 10 frames each expand past 30 phrasings.
+   ANSW stays ANSW in every phrasing. */
+var ANSW_LOW_FRAMES = [
+  "Low ANSW presentations throughout the shift{below}",
+  "ANSW presentations low throughout the shift{below}",
+  "Low levels of ANSW presentations throughout the shift{below}",
+  "ANSW presentation numbers low throughout the shift{below}",
+  "Presentations via ANSW low throughout the shift{below}",
+  "Low ANSW presentation numbers throughout the shift{below}",
+  "ANSW presentations remained low throughout the shift{below}",
+  "Low ANSW demand throughout the shift{below}",
+  "ANSW demand low throughout the shift{below}",
+  "Overall low ANSW presentations throughout the shift{below}"];
+var ANSW_INFLUX_FRAMES = [
+  "Influxes of ANSW cars at times{thr}",
+  "ANSW cars arriving in influxes at times{thr}",
+  "Influxes of ANSW presentations at times{thr}",
+  "ANSW influxes at times{thr}",
+  "ANSW presentations arriving in influxes at times{thr}",
+  "Waves of ANSW cars at times{thr}",
+  "Bursts of ANSW arrivals at times{thr}",
+  "ANSW cars presenting in influxes at times{thr}",
+  "Influxes of ANSW arrivals at times{thr}",
+  "Influxes of ANSW cars throughout the shift{thr}"];
+/* Matrix adjustment purpose, by threshold direction: down limits the
+   ANSW volume that can arrive so site can get on top of delays; up
+   takes more ANSW arrivals to support the other site ({other}).
+   Every frame carries a site phrase, so expansion crosses those
+   synonyms (10 frames -> 30+ phrasings) with no tails/lead-ins. */
+var MATRIX_ADJ_DOWN_FRAMES = [
+  "Matrix adjustment implemented{time}, reducing threshold from {from} to {to} to reduce ANSW arrivals across site and help get on top of delays",
+  "Matrix adjustment in place{time}, threshold reduced from {from} to {to}, limiting ANSW arrivals across site to help site get on top of delays",
+  "Matrix adjustment activated{time}, reducing the threshold {from} to {to} to decrease ANSW arrivals across site and help site regain control of delays",
+  "Matrix adjustment commenced{time} with threshold dropping from {from} to {to}, reducing ANSW volume arriving across site to help get on top of delays",
+  "Matrix adjustment introduced{time}, threshold lowered from {from} to {to} to reduce the volume of ANSW arrivals across site and help site get on top of delays",
+  "Matrix adjustment applied{time}, reducing threshold from {from} to {to} so fewer ANSW cars arrive across site, helping site get on top of delays",
+  "Adjustment to matrix implemented{time}, threshold down from {from} to {to}, limiting ANSW arrivals across site while site gets on top of delays",
+  "Matrix adjustment enacted{time}, threshold reduced {from} to {to} to ease ANSW arrivals across site and help bring delays under control",
+  "Matrix adjustment brought in{time}, reducing the threshold from {from} to {to} to cut ANSW arrivals across site and help site recover from delays",
+  "Matrix adjustment put in place{time} with the threshold reduced from {from} to {to}, decreasing ANSW arrivals across site to help get on top of delays"];
+var MATRIX_ADJ_UP_FRAMES = [
+  "Matrix adjustment implemented{time}, increasing threshold from {from} to {to} to support {other} by taking more ANSW arrivals across site",
+  "Matrix adjustment in place{time}, threshold increased from {from} to {to} to support {other}, accepting more ANSW arrivals across site",
+  "Matrix adjustment activated{time}, raising the threshold {from} to {to} to support {other} with increased ANSW arrivals across site",
+  "Matrix adjustment commenced{time} with threshold rising from {from} to {to}, taking additional ANSW arrivals across site to support {other}",
+  "Matrix adjustment introduced{time}, threshold lifted from {from} to {to} to support {other} by accommodating more ANSW arrivals across site",
+  "Matrix adjustment applied{time}, increasing threshold from {from} to {to} so more ANSW cars can arrive across site in support of {other}",
+  "Adjustment to matrix implemented{time}, threshold up from {from} to {to}, accepting extra ANSW arrivals across site to support {other}",
+  "Matrix adjustment enacted{time}, threshold increased {from} to {to} to help support {other} through greater ANSW arrivals across site",
+  "Matrix adjustment brought in{time}, raising the threshold from {from} to {to} to support {other}, with more ANSW volume arriving across site",
+  "Matrix adjustment put in place{time} with the threshold increased from {from} to {to}, increasing ANSW arrivals across site to support {other}"];
 function answSentence(site){
   var a = peek(site,"answ"); var out = [];
   var nums = (trim(a.inputs.actual) && trim(a.inputs.predicted))
     ? " (" + trim(a.inputs.actual) + "/" + trim(a.inputs.predicted) + ")" : "";
+  var main = null;
   if(ANSW_TEMPLATES[a.value])
-    out.push(vt(site,"answ:"+a.value, ANSW_TEMPLATES[a.value], {nums:nums}));
+    main = vt(site,"answ:"+a.value, ANSW_TEMPLATES[a.value], {nums:nums});
   else if(a.value==="matrix_spike"){
     var mx = trim(iv(a,"matrix_spike","matrix"))||"high levels";
     var mt = iv(a,"matrix_spike","matrix_time") ? " around " + trim(iv(a,"matrix_spike","matrix_time")) : "";
-    out.push(vt(site,"answ:matrix_spike",[
+    main = vt(site,"answ:matrix_spike",[
       "Matrix spiked to {mx}{mt}","Matrix spiking to {mx}{mt}","Matrix reached {mx}{mt}",
       "Matrix peaked at {mx}{mt}","Spike in matrix to {mx}{mt}","Matrix rose to {mx}{mt}",
-      "Matrix hitting {mx}{mt}","Matrix climbed to {mx}{mt}"], {mx:mx, mt:mt}));
+      "Matrix hitting {mx}{mt}","Matrix climbed to {mx}{mt}"], {mx:mx, mt:mt});
+  }
+  var extras = a.values || [];
+  var lowFrag = null, influxFrag = null;
+  if(extras.indexOf("low_presentations")>=0){
+    /* a plain number or a % if typed; a leading sign is dropped, the
+       words already say below */
+    var belowBy = trim(iv(a,"low_presentations","below_target")).replace(/^[-+]\s*/,"");
+    var below = belowBy ? vp(site,"answ:low_presentations:below",[
+      ", " + belowBy + " below target", ", sitting " + belowBy + " below target",
+      ", " + belowBy + " under target", ", tracking " + belowBy + " below target",
+      ", " + belowBy + " below the target", ", currently " + belowBy + " below target"]) : "";
+    lowFrag = vfill(site,"answ:low_presentations", ANSW_LOW_FRAMES, {below:below});
+  }
+  if(extras.indexOf("influxes_at_times")>=0){
+    var thrAt = trim(iv(a,"influxes_at_times","threshold"));
+    var thr = thrAt ? vp(site,"answ:influxes_at_times:threshold",[
+      ", with threshold reaching " + thrAt, ", threshold reaching " + thrAt,
+      ", with the threshold reaching " + thrAt, ", threshold peaking at " + thrAt,
+      ", with threshold up to " + thrAt, ", threshold hitting " + thrAt]) : "";
+    influxFrag = vfill(site,"answ:influxes_at_times", ANSW_INFLUX_FRAMES, {thr:thr});
+  }
+  function lowerFirst(s){
+    return /^ANSW\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
+  }
+  if(lowFrag && influxFrag){
+    if(main) out.push(main);
+    out.push(sentence(lowFrag + ", however " + lowerFirst(influxFrag)));
+  } else if(lowFrag && main && a.value==="high_influx"){
+    /* low overall yet high influxes — one however sentence, not two
+       that read as contradicting each other */
+    out.push(sentence(lowFrag + ", however " +
+      lowerFirst(main.replace(/\.$/,""))));
+  } else {
+    if(main) out.push(main);
+    if(lowFrag) out.push(sentence(lowFrag));
+    if(influxFrag) out.push(sentence(influxFrag));
   }
   if((a.modifiers||[]).indexOf("matrix_adj")>=0){
     var fromT = trim(iv(a,"matrix_adj","from_time"));
     var toT = trim(iv(a,"matrix_adj","to_time"));
     var timePhrase = (fromT && toT) ? " from " + fromT + " to " + toT
       : fromT ? " from " + fromT : toT ? " until " + toT : "";
-    var m = vfill(site,"answ:matrix_adj",[
-      "Matrix adjustment implemented{time}","Matrix adjustment put in place{time}",
-      "Matrix adjustment activated{time}","Matrix adjustment commenced{time}",
-      "Matrix adjustment introduced{time}","Matrix adjustment applied{time}",
-      "Adjustment to matrix implemented{time}","Matrix adjustment in place{time}",
-      "Matrix adjustment enacted{time}","Matrix adjustment brought in{time}"
-    ], {time:timePhrase});
     var tFrom = trim(iv(a,"matrix_adj","threshold_from"));
     var tTo = trim(iv(a,"matrix_adj","threshold_to"));
-    if(tFrom && tTo){
-      var nFrom = parseFloat(tFrom), nTo = parseFloat(tTo);
-      if(!isNaN(nFrom) && !isNaN(nTo) && nTo!==nFrom){
-        var dir = nTo<nFrom ? "reducing" : "increasing";
-        var dirNoun = nTo<nFrom ? "reduction" : "increase";
-        m += vp(site,"answ:matrix_adj:threshold",[
-          ", " + dir + " the threshold from " + tFrom + " to " + tTo,
-          ", threshold " + dir.replace(/ing$/,"ed") + " from " + tFrom + " to " + tTo,
-          ", with the threshold " + dir.replace(/ing$/,"ed") + " " + tFrom + " to " + tTo,
-          ", a threshold " + dirNoun + " from " + tFrom + " to " + tTo,
-          ", threshold moving from " + tFrom + " to " + tTo]);
-      }
-      else if(!isNaN(nFrom) && nTo===nFrom)
+    var nFrom = parseFloat(tFrom), nTo = parseFloat(tTo);
+    var directionKnown = !!(tFrom && tTo && !isNaN(nFrom) && !isNaN(nTo) && nTo!==nFrom);
+    var m;
+    if(directionKnown){
+      /* direction known: state the purpose — down reduces ANSW
+         arrivals to help site get on top of delays, up supports the
+         other site by name */
+      var down = nTo<nFrom;
+      m = vfill(site, down ? "answ:matrix_adj:down" : "answ:matrix_adj:up",
+        down ? MATRIX_ADJ_DOWN_FRAMES : MATRIX_ADJ_UP_FRAMES,
+        {time:timePhrase, from:tFrom, to:tTo,
+         other: site==="gosford" ? "Wyong" : "Gosford"});
+    } else {
+      /* threshold blank / unchanged / not numbers: times-only wording
+         as before, plus any threshold detail that was typed */
+      m = vfill(site,"answ:matrix_adj",[
+        "Matrix adjustment implemented{time}","Matrix adjustment put in place{time}",
+        "Matrix adjustment activated{time}","Matrix adjustment commenced{time}",
+        "Matrix adjustment introduced{time}","Matrix adjustment applied{time}",
+        "Adjustment to matrix implemented{time}","Matrix adjustment in place{time}",
+        "Matrix adjustment enacted{time}","Matrix adjustment brought in{time}"
+      ], {time:timePhrase});
+    }
+    if(!directionKnown && tFrom && tTo){
+      if(!isNaN(nFrom) && nTo===nFrom)
         m += vp(site,"answ:matrix_adj:threshold_same",[
           ", with the threshold unchanged at " + tTo, ", threshold remaining at " + tTo,
           ", threshold held at " + tTo]);
       else
         m += ", threshold from " + tFrom + " to " + tTo;
-    } else if(tTo){
+    } else if(!directionKnown && tTo){
       m += vp(site,"answ:matrix_adj:threshold_set",[
         ", with the threshold set to " + tTo, ", threshold set at " + tTo,
         ", with threshold adjusted to " + tTo]);
@@ -2905,6 +3021,8 @@ function toast(msg){
 function selectedOptionIds(q, a){
   /* Q1: length (value) + when picks (values) + TOC picks (toc) */
   if(q.id==="flow") return (a.value ? [a.value] : []).concat(a.values||[]).concat(a.toc||[]);
+  /* ANSW: main prediction pick (value) + low/influx detail picks (values) */
+  if(q.id==="answ") return (a.value ? [a.value] : []).concat(a.values||[]);
   if(q.type==="single") return a.value ? [a.value] : [];
   if(q.type==="multi") return a.values||[];
   return [];
@@ -3088,6 +3206,11 @@ function renderQuestion(){
   } else if(q.id==="answ"){
     html += chipsGrid(q.options, a.value?[a.value]:[], "data-opt", "answ", 0, q.title);
     if(a.value) html += groupFields([a.value]);
+    /* low / influx detail picks — both can be on together */
+    html += '<div style="margin-top:8px">' +
+      chipsGrid(q.extraOptions, a.values||[], "data-answ-extra", "answ-extra", 0,
+        "Low presentations / influxes at times") + "</div>" +
+      groupFields(a.values||[]);
     html += '<div class="group-fields">' + fieldsHtml((q.optionalInputs||[]).map(function(f){
       return {key:f.key, label:f.label, placeholder:f.placeholder, ward:false};
     }), a) + "</div>";
@@ -3256,6 +3379,25 @@ function renderQuestion(){
       touch(); renderQuestion(); renderSide();
     });
   });
+  Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-answ-extra]"), function(btn){
+    btn.addEventListener("click", function(){
+      var eid = btn.getAttribute("data-answ-extra");
+      if(!a.values) a.values = [];
+      var i = a.values.indexOf(eid);
+      if(i>=0) a.values.splice(i,1);
+      else {
+        a.values.push(eid);
+        /* low can't sit with an at/above-target main pick; influxes at
+           times replaces High ANSW influx rather than doubling it */
+        if(eid==="low_presentations" &&
+           ["met","exceeded","well_exceeded"].indexOf(a.value)>=0) a.value = null;
+        if(eid==="influxes_at_times" && a.value==="high_influx") a.value = null;
+        var o = optionById(q, eid);
+        if(o && o.inputs.length) pendingFocusKey = eid + ":" + o.inputs[0].key;
+      }
+      touch(); renderQuestion(); renderSide();
+    });
+  });
   Array.prototype.forEach.call($("questionArea").querySelectorAll("[data-mod]"), function(btn){
     btn.addEventListener("click", function(){
       var mid = btn.getAttribute("data-mod");
@@ -3288,6 +3430,14 @@ function pickOption(q, oid){
   var a = answer(q.id);
   if(q.type==="single"){
     a.value = (a.value===oid) ? null : oid;
+    if(q.id==="answ" && a.value){
+      /* mirror of the detail-pick conflicts: at/above target clears
+         Low, High ANSW influx clears influxes-at-times */
+      if(["met","exceeded","well_exceeded"].indexOf(a.value)>=0)
+        a.values = (a.values||[]).filter(function(v){ return v!=="low_presentations"; });
+      if(a.value==="high_influx")
+        a.values = (a.values||[]).filter(function(v){ return v!=="influxes_at_times"; });
+    }
     touch();
     var o = optionById(q, oid);
     if(a.value && o && o.inputs.length && q.id==="staffing")
