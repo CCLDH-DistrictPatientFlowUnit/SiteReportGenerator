@@ -1377,16 +1377,19 @@ function leadIn(phrase, frame){
 /* Driver phrases sit in a list after "driven by …", so they vary by
    lead-in rather than by sentence tail. Frames that cannot take a
    lead-in (they start with a number, "up to …" or a lead-in word)
-   vary by tail instead. */
+   vary by tail instead. Lead-ins stay in the "ongoing processing
+   delays" style, and the second tail keeps six variants per frame
+   (30 per driver). */
 function driverFrameVariants(frame){
   var out = [frame];
   function add(v){ if(v && out.indexOf(v)<0) out.push(v); }
   var rest = frame.replace(/^(a|an) /, "");
   if(!/^(\d|up to\b|ongoing\b|persistent\b|continued\b|sustained\b)/.test(rest)){
-    ["ongoing","persistent","continued","sustained"].forEach(function(p){
+    ["ongoing","persistent","continued"].forEach(function(p){
       add(p + " " + rest);
     });
     add(frame + " this shift");
+    add(frame + " through the shift");
   } else {
     [" this shift"," through the shift"," across the shift",
      " during the shift"," over the shift"].forEach(function(t){ add(frame + t); });
@@ -1492,7 +1495,7 @@ function vt(site, key, arr, map){ return sentence(vfill(site, key, arr, map)); }
 function driverPhrase(site, id, a){ var inputs=a.inputs; function g(k){ return iv(a,id,k); }
   var key = "driver:" + id;
   switch(id){
-    case "processing": return vp(site,key,["processing delays","delays in processing","slow processing","processing hold-ups","delays processing patients"]);
+    case "processing": return vp(site,key,["processing delays","delays in processing","slow processing","processing hold-ups","patient processing delays"]);
     case "answ_influx": return vp(site,key,["influxes of ANSW cars","ANSW influxes","surges in ANSW presentations","influxes of ambulance presentations","waves of ANSW arrivals"]);
     case "limited_boh": return vp(site,key,["limited BOH capacity","limited capacity BOH","BOH capacity constraints","restricted BOH capacity","tight BOH capacity"]);
     case "high_acuity": return vp(site,key,["high acuity in the department","high departmental acuity","high-acuity presentations","elevated acuity across the department","high acuity throughout ED"]);
@@ -1867,7 +1870,7 @@ function flowSentence(site){
       "Ongoing TOC delays{when}",
       "Persistent TOC delays{when}",
       "Continued TOC delays{when}",
-      "Sustained TOC delays{when}",
+      "Prolonged TOC delays{when}",
       "TOC delays persisted{when}",
       "TOC delays continued{when}",
       "Delays to TOC persisted{when}",
