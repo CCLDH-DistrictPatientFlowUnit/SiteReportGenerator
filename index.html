@@ -295,6 +295,8 @@ var QUESTIONS = [
     opt("nb_congestion","NB congestion…",[inp("nb_count","NB patients (optional)","27")]),
     opt("low_discharges","Low discharges"),
     opt("medical_shortfalls","Medical shortfalls"),
+    /* first in More options (main eight stay as they are) */
+    opt("ed_medical_training","ED medical training"),
     opt("good_boh","Good BOH"),
     opt("resus_demand","Resus / acute demand"),
     opt("high_tbs","High TBS…",[inp("tbs_detail","TBS detail (optional)","40+ / over 50% of department")]),
@@ -541,7 +543,8 @@ var REQUIRED_INPUTS = {
 /* Mutually exclusive chips: picking one deselects the other, so contradictory
    sentences can't both print. Pairs are [picked, deselected] either way round. */
 var CONFLICTS = {
-  drivers: [["limited_boh","good_boh"],["low_discharges","slow_discharges"]],
+  drivers: [["limited_boh","good_boh"],["low_discharges","slow_discharges"],
+    ["teaching","ed_medical_training"]],
   /* Q1 when: one time period at a time; on-and-off / scattered can sit
      alongside a period, and a status (clearing / resolved) alongside
      either. Good-flow-initially stands in for a period of its own. */
@@ -1400,6 +1403,13 @@ function driverPhrase(site, id, a){ var inputs=a.inputs; function g(k){ return i
     case "low_discharges": return vp(site,key,["low discharges across site","low site discharges","poor discharge numbers across site","low discharge volumes site-wide","reduced discharges across site"]);
     case "slow_discharges": return vp(site,key,["slow discharges across site","slow site discharges","discharges moving slowly across site","slow discharge flow site-wide","delayed discharges across site"]);
     case "medical_shortfalls": return vp(site,key,["medical staffing shortfalls","medical staff shortages","shortfalls in medical staffing","reduced medical staffing","medical staffing gaps"]);
+    /* no day baked in — picked whenever training thins the floor;
+       comma-free so it joins cleanly in a multi-driver list */
+    case "ed_medical_training": return vp(site,key,["ED medical training with reduced medical staff on the floor",
+          "ED medical training reducing medical staff numbers on the floor",
+          "ED medical training taking medical staff off the floor",
+          "ED medical training leaving fewer medical staff on the floor",
+          "ED medical training slowing processing with reduced medical staff on the floor"]);
     case "surgical": return vp(site,key,["surgical demand with minimal surgical capacity available","surgical demand against minimal surgical capacity","high surgical demand with limited surgical beds","surgical presentations with little surgical capacity BOH",
           "surgical demand exceeding available surgical capacity"]);
     case "specialty_beds": return vp(site,key,["limited specialty beds for acute pod demand","limited specialty bed availability for acute demand","shortage of specialty beds for acute pods","restricted specialty capacity for acute pod patients",
@@ -1457,6 +1467,14 @@ function flowSentence(site){
   }[length] || "";
   var sevLower = severityWord.toLowerCase();
   var positive = (length==="no_delays");
+
+  /* Strong TOC alongside lengthy-or-worse delays reads as one despite-
+     sentence ("TOC was strong despite some lengthy delays"), not as two
+     clauses that contradict each other. Shorter delays keep the usual
+     strong-TOC clause, and good-initially keeps its own timing frame. */
+  var strongDespite = (flow.toc || []).indexOf("strong") >= 0 &&
+    ["up_to_3","up_to_3_5","up_to_4","over_4"].indexOf(length) >= 0 &&
+    !has("good_initially");
 
   /* when phrase (status — clearing/resolved — is appended later).
      On-and-off / scattered ride along with a time period when both are
@@ -1602,6 +1620,41 @@ function flowSentence(site){
       "Consistent flow maintained{when} and nil TOC delays",
       "No TOC delay times{when}, flow steady through ED"
     ], {when:noWhen});
+  } else if(strongDespite){
+    /* every frame ends on the delays so the length phrase appended
+       below ("…, up to 3hrs at times") still attaches to them */
+    base = vfill(site,"flow:strong_despite",[
+      "TOC was strong despite some {sev} delays{when}",
+      "TOC remained strong despite some {sev} delays{when}",
+      "TOC performance was strong despite some {sev} delays{when}",
+      "Strong TOC performance despite some {sev} delays{when}",
+      "TOC stayed strong despite some {sev} delays{when}",
+      "TOC performance remained strong despite some {sev} delays{when}",
+      "TOC was strong in spite of some {sev} delays{when}",
+      "TOC remained strong in spite of some {sev} delays{when}",
+      "TOC performance stayed strong despite some {sev} delays{when}",
+      "TOC held up strongly despite some {sev} delays{when}",
+      "TOC performed strongly despite some {sev} delays{when}",
+      "Strong TOC results despite some {sev} delays{when}",
+      "TOC results were strong despite some {sev} delays{when}",
+      "TOC outcomes were strong despite some {sev} delays{when}",
+      "Strong TOC outcomes despite some {sev} delays{when}",
+      "TOC was strong even with some {sev} delays{when}",
+      "TOC remained strong even with some {sev} delays{when}",
+      "TOC performance was strong even with some {sev} delays{when}",
+      "TOC was strong notwithstanding some {sev} delays{when}",
+      "TOC performance remained strong notwithstanding some {sev} delays{when}",
+      "TOC was strong despite a number of {sev} delays{when}",
+      "TOC remained strong despite periods of {sev} delays{when}",
+      "Strong TOC performance despite periods of {sev} delays{when}",
+      "TOC performed strongly despite periods of {sev} delays{when}",
+      "TOC was strong despite instances of {sev} delays{when}",
+      "TOC performance was strong despite a number of {sev} delays{when}",
+      "TOC stayed strong in spite of some {sev} delays{when}",
+      "TOC maintained strong performance despite some {sev} delays{when}",
+      "Strong performance against TOC despite some {sev} delays{when}",
+      "TOC delivered strong performance despite some {sev} delays{when}"
+    ], {sev:sevLower, when:whenSuffix});
   } else if(severityWord){
     base = vfill(site,"flow:severity",[
       "{Sev} TOC delays{when}",
@@ -1677,7 +1730,7 @@ function flowSentence(site){
       "TOC performance at 100%" + tocSuffix, "TOC remained at 100%" + tocSuffix,
       "100% TOC achieved" + tocSuffix, "TOC sustained at 100%" + tocSuffix]);
   }
-  else if(tocHas("strong"))
+  else if(tocHas("strong") && !strongDespite)
     tocClause = vp(site,"flow:toc:strong",
       ["strong TOC performance","TOC performance strong","strong performance against TOC",
        "TOC performing strongly","strong TOC results","TOC performance remained strong",
