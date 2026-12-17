@@ -127,9 +127,6 @@
   .missing-note{display:none;font-size:13.5px;line-height:1.45;color:#6b4e00;background:#fff7e6;
     border:1px solid #e6c87a;border-radius:10px;padding:10px 12px;margin-top:12px}
   .missing-note.show{display:block}
-  .pts-chips{display:flex;flex-wrap:wrap;gap:8px}
-  .pts-chips .chip{font-size:14px;padding:8px 13px;min-height:40px}
-  .pts-chips .chip[aria-pressed="true"]{background:#eaf0f6;border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
   .review{list-style:none;margin:0;padding:0}
   .review li{border-top:1px solid var(--line)}
   .review li:first-child{border-top:0}
@@ -213,13 +210,8 @@
         <p class="edited-note" id="editedNote">You've edited this by hand, so it won't auto-update. <button type="button" id="regenBtn">Reset to generated text</button></p>
         <div class="copy-row">
           <button class="btn primary" id="copySiteBtn" type="button">Copy Gosford</button>
-          <button class="btn" id="copyBothBtn" type="button">Copy both + PTS</button>
+          <button class="btn" id="copyBothBtn" type="button">Copy both</button>
         </div>
-      </section>
-
-      <section class="card" aria-label="PTS capacity">
-        <h2>PTS Capacity</h2>
-        <div class="pts-chips" id="ptsChips"></div>
       </section>
 
       <section class="card" aria-label="Review answers">
@@ -253,10 +245,12 @@ var QUESTIONS = [
 { id:"flow", title:"Delays", type:"single",
   hint:"Quick picks on this screen, then Next: how long, when, and TOC.",
   /* 1) length only — the severity word is inferred from it when the
-     sentence is generated; stored in answer.value. Custom / Longest
-     sit in More options after the nine standard lengths. */
+     sentence is generated; stored in answer.value. Minimal delays
+     sits between No delays and Up to 1hr and states no length number.
+     Custom / Longest sit in More options after the ten standard picks. */
   options:[
     opt("no_delays","No delays"),
+    opt("minimal_delays","Minimal delays"),
     opt("up_to_1","Up to 1hr"),
     opt("up_to_1_5","Up to 1.5hrs"),
     opt("up_to_2","Up to 2hrs"),
@@ -512,15 +506,13 @@ var QUESTIONS = [
 },
 { id:"extras", title:"Anything else?", type:"multi",
   groups:[
-    {title:"PTS", ids:["pts_escalations","pts_crew_lost","uber_health"]},
+    {title:"Transport", ids:["uber_health"]},
     {title:"ICU / STEMI", ids:["icu_capacity","icu_available","stemi"]},
     {title:"Code / escalation", ids:["code_yellow","code_stood_down","escalated_moh","site_level","huddle"]},
     {title:"Flow / comms", ids:["foh_safe","hotswaps","comms_moh","comms_pfcc","transfers_out","trolley_overnight","one_to_one","moc","backflow","flow_meeting"]},
     {title:"Other", ids:["nil_concierge","longest_los","dc_queries"]}
   ],
   options:[
-    opt("pts_escalations","PTS escalations"),
-    opt("pts_crew_lost","PTS crew lost…",[inp("where","Lost to (Hunter / Sydney)","Hunter")]),
     opt("uber_health","Uber Health…",[inp("count","ED DCs","3")]),
     opt("icu_capacity","ICU capacity…",[inp("detail","ICU (e.g. 14/14, x2 wardables)","14/14")]),
     opt("icu_available","ICU available"),
@@ -679,18 +671,10 @@ function deselectConflicts(list, pickedId, pairs){
   });
 }
 
-var PTS_OPTIONS = [
-  {id:"not_reached",label:"Capacity has not been reached"},
-  {id:"14_16",label:"Capacity reached between 14:00–16:00"},
-  {id:"16_18",label:"Capacity reached between 16:00–18:00"},
-  {id:"18_20",label:"Capacity reached between 18:00–20:00"},
-  {id:"20_22",label:"Capacity reached between 20:00–22:00"}
-];
-
 /* ---------- state ---------- */
 var STORAGE_KEY = "report-generator-v1";
 function blankSite(){ return {step:0, answers:{}, edited:null, surgeCappedMerged:false, wordingSeed:0}; }
-var state = { site:"gosford", pts:"not_reached",
+var state = { site:"gosford",
   sites:{ gosford:blankSite(), wyong:blankSite() } };
 
 /* Q1 was restructured into severity / pattern / duration. Map saved answers
@@ -701,7 +685,7 @@ function migrateFlowAnswer(siteStateObj){
   if(!a) return;
   a.values = a.values || []; a.modifiers = a.modifiers || []; a.inputs = a.inputs || {};
   var SEVERITY = ["consistent","minimal","short","moderate","lengthy","significant","extensive",
-                  "no_delays","up_to_1","up_to_1_5","up_to_2","up_to_2_5","up_to_3",
+                  "no_delays","minimal_delays","up_to_1","up_to_1_5","up_to_2","up_to_2_5","up_to_3",
                   "up_to_3_5","up_to_4","over_4","custom_length","longest"];
   var PATTERNS = ["whole","throughout","most","start","end","from_time","between","scattered",
                   "clearing","resolved","good_initially",
@@ -789,11 +773,11 @@ function migrateFlowLength(siteStateObj){
   if(!a) return;
   a.values = a.values || []; a.modifiers = a.modifiers || [];
   a.toc = a.toc || []; a.inputs = a.inputs || {};
-  var LENGTHS = ["no_delays","up_to_1","up_to_1_5","up_to_2","up_to_2_5",
+  var LENGTHS = ["no_delays","minimal_delays","up_to_1","up_to_1_5","up_to_2","up_to_2_5",
                  "up_to_3","up_to_3_5","up_to_4","over_4","custom_length","longest"];
   var FROM_DURATION = { under_1hr:"up_to_1", up_to_2:"up_to_2", up_to_3:"up_to_3",
                         shy_4:"up_to_4", longest:"longest", custom_length:"custom_length" };
-  var FROM_SEVERITY = { consistent:"no_delays", minimal:"up_to_1", short:"up_to_1",
+  var FROM_SEVERITY = { consistent:"no_delays", minimal:"minimal_delays", short:"up_to_1",
                         moderate:"up_to_2", lengthy:"up_to_3",
                         significant:"up_to_4", extensive:"over_4" };
   var duration = a.modifiers.filter(function(m){ return FROM_DURATION[m]; }).pop();
@@ -1108,7 +1092,13 @@ function loadState(){
         }
       });
       if(saved.site==="gosford"||saved.site==="wyong") state.site = saved.site;
-      if(saved.pts) state.pts = saved.pts;
+      /* drop saved picks for options that no longer exist */
+      var extrasQ = QUESTIONS.filter(function(q){ return q.id==="extras"; })[0];
+      ["gosford","wyong"].forEach(function(s){
+        var ex = state.sites[s].answers && state.sites[s].answers.extras;
+        if(ex && ex.values) ex.values = ex.values.filter(function(v){
+          return extrasQ.options.some(function(o){ return o.id===v; }); });
+      });
     } else {
       state.sites.gosford.surgeCappedMerged = true;
       state.sites.wyong.surgeCappedMerged = true;
@@ -1456,7 +1446,7 @@ function isComponentKey(key){
      tails/lead-ins landed after the when-phrase ("…delays throughout
      the shift this shift"), so they stay exactly as written */
   return /^flow:(when|length|status|lead):/.test(key) ||
-    /^flow:(severity|delays|no_delays|good_initially|strong_despite)$/.test(key) ||
+    /^flow:(severity|delays|no_delays|minimal_delays|good_initially|strong_despite)$/.test(key) ||
     (/^flow:toc:/.test(key) && key!=="flow:toc:pct" && key!=="flow:toc:improving") ||
     /^discharges:phrase:/.test(key) ||
     key==="discharges:joiner" || key==="capped:joiner" ||
@@ -1587,6 +1577,7 @@ function flowSentence(site){
   /* The severity word is inferred from the length picked — Jordan just
      picks how long, the sentence says how bad that reads. */
   var severityWord = {
+    minimal_delays:"Minimal",
     up_to_1:"Short", up_to_1_5:"Short to moderate", up_to_2:"Moderate",
     up_to_2_5:"Moderate to lengthy", up_to_3:"Lengthy",
     up_to_3_5:"Lengthy to significant", up_to_4:"Significant",
@@ -1664,7 +1655,8 @@ function flowSentence(site){
   var whenPresent = !!whenSuffix;
 
   /* length phrase — the picked length always appears in the sentence
-     (except No delays, where there is no length to state) */
+     (except No delays / Minimal delays, where there is no length
+     number to state) */
   var lengthPhrase = "";
   if(length==="up_to_1") lengthPhrase = vp(site,"flow:length:up_to_1",
     ["kept under 1hr","up to 1hr at times","kept to less than 1hr","under 1hr at worst",
@@ -1786,6 +1778,41 @@ function flowSentence(site){
       "Nil delays to TOC{when}, with consistent flow",
       "Consistent flow through the department{when}, no delays"
     ], {when:noWhen});
+  } else if(length==="minimal_delays"){
+    /* minimal states no length number; every frame carries TOC and
+       takes the when phrase when one is picked */
+    base = vfill(site,"flow:minimal_delays",[
+      "Minimal TOC delays{when}",
+      "TOC delays were minimal{when}",
+      "Minimal delays to TOC{when}",
+      "Delays to TOC were minimal{when}",
+      "TOC delays remained minimal{when}",
+      "Minimal TOC delays experienced{when}",
+      "Minimal TOC delays noted{when}",
+      "Minimal TOC delays recorded{when}",
+      "Minimal TOC delays observed{when}",
+      "ED experienced minimal TOC delays{when}",
+      "Minimal TOC delays in ED{when}",
+      "TOC delays in ED were minimal{when}",
+      "Minimal delays to TOC in ED{when}",
+      "The department experienced minimal TOC delays{when}",
+      "TOC saw minimal delays{when}",
+      "Only minimal TOC delays{when}",
+      "TOC delays were only minimal{when}",
+      "Minimal delays experienced with TOC{when}",
+      "Delays affecting TOC were minimal{when}",
+      "Minimal delays affecting TOC{when}",
+      "TOC experienced minimal delays{when}",
+      "Delays were minimal for TOC{when}",
+      "Minimal TOC delays seen{when}",
+      "TOC delays stayed minimal{when}",
+      "Minimal delays noted with TOC{when}",
+      "Flow held up well with minimal TOC delays{when}",
+      "Consistent flow with minimal TOC delays{when}",
+      "TOC delays were kept minimal{when}",
+      "Only minimal delays to TOC{when}",
+      "Minimal TOC delays in the department{when}"
+    ], {when:whenSuffix});
   } else if(strongDespite){
     /* every frame ends on the delays so the length phrase appended
        below ("…, up to 3hrs at times") still attaches to them */
@@ -3186,12 +3213,6 @@ function staffingSentence(site){
 }
 
 var EXTRA_TEMPLATES = {
-  pts_escalations:["Multiple PTS escalations and shuffling jobs to complete discharges",
-    "PTS escalations throughout, shuffling jobs to complete discharges",
-    "Multiple escalations with PTS, jobs shuffled to finish discharges",
-    "PTS jobs shuffled following multiple escalations to complete discharges",
-    "Repeated PTS escalations, shuffling work to complete discharges",
-    "Multiple PTS escalations requiring job shuffling for discharges"],
   foh_safe:["Strong utilisation of FOH to support SAFE offloads and backflow",
     "FOH strongly utilised supporting SAFE offloads and backflow",
     "Strong FOH use to support SAFE offloads and backflow",
@@ -3246,12 +3267,6 @@ var EXTRA_TEMPLATES = {
   one_to_one:["1:1 offloads with ANSW where possible","1:1 ANSW offloads utilised where able",
     "One-to-one offloads with ANSW where possible","1:1 offload process used with ANSW where possible",
     "ANSW 1:1 offloads where able","1:1 offloads undertaken with ANSW where possible"],
-  pts_crew_lost:["PTS crew lost to {where}, impacting discharges",
-    "PTS crew diverted to {where}, impacting discharge completion",
-    "Loss of PTS crew to {where} impacting discharges",
-    "PTS crew sent to {where}, affecting discharges",
-    "PTS capacity reduced with crew lost to {where}, impacting discharges",
-    "Crew lost to {where} from PTS, discharge impact noted"],
   escalated_moh:["Escalated to MOH","Escalation to MOH undertaken","Matters escalated to MOH",
     "Escalation made to MOH","Site escalated to MOH","Escalated through to MOH"],
   nil_concierge:["Nil DC Concierge / nil ward RMO impacting DCs",
@@ -3293,7 +3308,6 @@ function extraSentences(site){
     out.push(vt(site,"extras:"+v, EXTRA_TEMPLATES[v], {
       detail: trim(iv(a,v,"detail")) || "tight",
       count: trim(iv(a,v,"count")) || "several",
-      where: trim(iv(a,v,"where")) || "Hunter",
       which: trim(iv(a,v,"which")) || "Yellow",
       timePhrase: iv(a,v,"time") ? " at " + trim(iv(a,v,"time")) : "",
       level: trim(iv(a,v,"level")) || "level unchanged"
@@ -3520,13 +3534,13 @@ function renderQuestion(){
       esc(a.inputs.plan||"") + "</textarea></div>";
   } else if(q.id==="flow"){
     /* progressive reveal: How long -> When -> TOC, same screen, no auto-advance.
-       Nine standard lengths up front; Custom / Longest in More options.
+       Ten standard picks up front; Custom / Longest in More options.
        Nine when picks up front, Throughout the shift first;
        from/clearing/resolved/good-initially in More. */
     var showWhen = !!(a.value || (a.values||[]).length || (a.toc||[]).length);
     var showRest = !!((a.values||[]).length || (a.toc||[]).length || flowRevealRest);
     html += subhead("1 · How long were the delays?") +
-      chipsGrid(q.options, a.value?[a.value]:[], "data-sev", "flow-len", 9, "How long were the delays?") +
+      chipsGrid(q.options, a.value?[a.value]:[], "data-sev", "flow-len", 10, "How long were the delays?") +
       groupFields(a.value?[a.value]:[]);
     if(showWhen){
       html += subhead(q.patterns.title) +
@@ -3966,16 +3980,6 @@ function renderSide(){
     });
   });
 
-  /* PTS chips */
-  $("ptsChips").innerHTML = PTS_OPTIONS.map(function(o){
-    return '<button type="button" class="chip" data-pts="' + o.id + '" aria-pressed="' +
-      (state.pts===o.id) + '">' + esc(o.label) + "</button>";
-  }).join("");
-  Array.prototype.forEach.call($("ptsChips").querySelectorAll("[data-pts]"), function(btn){
-    btn.addEventListener("click", function(){
-      state.pts = btn.getAttribute("data-pts"); saveState(); renderSide();
-    });
-  });
 }
 
 function renderAll(){ renderQuestion(); renderSide(); }
@@ -4080,9 +4084,7 @@ $("copyBothBtn").addEventListener("click", function(){
   var parts = ["gosford","wyong"].map(function(s){
     return SITE_NAMES[s] + ":\n" + trim(finalTextFor(s));
   });
-  var pts = PTS_OPTIONS.filter(function(o){ return o.id===state.pts; })[0];
-  if(pts) parts.push("PTS Capacity: " + pts.label);
-  copyText(parts.join("\n\n"), "Gosford + Wyong + PTS", null);
+  copyText(parts.join("\n\n"), "Gosford + Wyong", null);
 });
 /* Clear button: double-tap to clear the current site only, same pattern as
    Instant Reminders' Clear Completed — first tap arms it red for ~2.5s,
