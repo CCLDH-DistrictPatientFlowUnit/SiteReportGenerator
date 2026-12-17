@@ -1145,7 +1145,7 @@ function joinList(items){
   return items.slice(0,-1).join(", ") + " and " + items[items.length-1];
 }
 function sentence(s){
-  s = trim(s).replace(/\s+/g," ");
+  s = trim(s).replace(/\s+/g," ").replace(/\s+([,.;])/g,"$1");
   if(!s) return "";
   s = s.charAt(0).toUpperCase() + s.slice(1);
   if(!/[.!?]$/.test(s)) s += ".";
@@ -1170,7 +1170,7 @@ function pctText(v){
    words change. They are built combinatorially rather than stored:
    each option keeps hand-written core frames (different word order,
    verbs and structure), and expandVariants() crosses them with
-   synonymous lead-ins, tails, night/shift/site phrases and verb swaps
+   synonymous lead-ins, evening/today tails, night/site phrases and verb swaps
    that read naturally for that kind of phrase. Sentence tails never
    land on list fragments (driver phrases get lead-ins like "ongoing"
    instead), and small joining components (timing, duration, TOC
@@ -1209,18 +1209,21 @@ function variantIndex(site, key, n){
 /* Synonymous phrase groups crossed with the core frames. Alternatives
    are only swapped in where the matched phrase already sits, so the
    grammar around it is unchanged. */
-var NIGHT_ALTERNATIVES = ["overnight","for night shift","heading into the night",
-  "into the night","for the night ahead"];
-var HEADING_NIGHT_ALTERNATIVES = ["heading into the night","heading into night shift",
-  "into the night","overnight","for the night ahead"];
-var INTO_OVERNIGHT_ALTERNATIVES = ["into overnight","overnight","for night shift",
-  "heading into the night","into the night"];
-var SHIFT_ALTERNATIVES = ["throughout the shift","across the shift","through the shift",
-  "all shift","this shift","for the duration of the shift"];
-var MOST_SHIFT_ALTERNATIVES = ["for the majority of the shift","for most of the shift",
-  "for much of the shift"];
-var MOST_SHIFT_BARE_ALTERNATIVES = ["majority of the shift","most of the shift",
-  "much of the shift"];
+var NIGHT_ALTERNATIVES = ["overnight","heading into the night","into the night",
+  "for the night ahead","for the night","through the night"];
+var HEADING_NIGHT_ALTERNATIVES = ["heading into the night","into the night",
+  "overnight","for the night ahead","for the night"];
+var INTO_OVERNIGHT_ALTERNATIVES = ["into overnight","overnight",
+  "heading into the night","into the night","for the night ahead"];
+/* A frame that carries a shift phrase mostly loses it: clean first,
+   then today / evening, with a shift phrasing last so it stays the
+   exception rather than ending every sentence. "" removes the phrase
+   (sentence() tidies the spacing it leaves). */
+var SHIFT_ALTERNATIVES = ["","today","throughout the evening","throughout the shift"];
+var MOST_SHIFT_ALTERNATIVES = ["for most of the time","for most of the evening",
+  "for the majority of the evening","for much of the evening","for most of the shift"];
+var MOST_SHIFT_BARE_ALTERNATIVES = ["most of the time","most of the evening",
+  "majority of the evening","much of the evening","most of the shift"];
 var AFTERNOON_ALTERNATIVES = ["most of the afternoon","through the afternoon",
   "throughout the afternoon","across the afternoon","for much of the afternoon"];
 var SITE_ALTERNATIVES = ["across site","site-wide","across the site","throughout site"];
@@ -1251,6 +1254,55 @@ var VARIANT_SWAPS = [
   [/\binitial\b/, ["initial","early"]],
   [/\bcommenced\b/, ["commenced","started"]],
   [/\bEarly\b/, ["Early","Initial"]],
+  [/\blimited\b/, ["limited","restricted"]],
+  [/\bLimited\b/, ["Limited","Restricted"]],
+  [/\blow\b/, ["low","reduced"]],
+  [/\bLow\b/, ["Low","Reduced"]],
+  [/\bavailable\b/, ["available","on hand"]],
+  [/\bimproving\b/, ["improving","lifting"]],
+  [/\bexceeded\b/, ["exceeded","surpassed"]],
+  [/\bmet\b/, ["met","achieved"]],
+  [/\bongoing\b/, ["ongoing","continued"]],
+  [/\bcontinued\b/, ["continued","ongoing"]],
+  [/\bfurther (?=SURGE|beds|capacity|utilisation|opening|reduction|demand)/, ["further ","additional "]],
+  [/\badditional\b/, ["additional","further"]],
+  [/\bmultiple\b/, ["multiple","several"]],
+  [/\bMultiple\b/, ["Multiple","Several"]],
+  [/\bseveral\b/, ["several","multiple"]],
+  [/\bSeveral\b/, ["Several","Multiple"]],
+  [/\bfrequent\b/, ["frequent","regular"]],
+  [/\bFrequent\b/, ["Frequent","Regular"]],
+  [/\bunable\b/, ["unable","not able"]],
+  [/\bUnable\b/, ["Unable","Not able"]],
+  [/\bclosed\b/, ["closed","shut"]],
+  [/\bwaiting\b/, ["waiting","held"]],
+  [/\bminimal\b/, ["minimal","low"]],
+  [/\bMinimal\b/, ["Minimal","Low"]],
+  [/\bstood down\b/, ["stood down","de-escalated"]],
+  [/\bde-escalated\b/, ["de-escalated","stood down"]],
+  [/\bceased\b/, ["ceased","stood down"]],
+  [/\bStanding down\b/, ["Standing down","De-escalation"]],
+  [/\bformally\b/, ["formally","officially"]],
+  [/\bcancelled\b/, ["cancelled","called off"]],
+  [/\bdeferred\b/, ["deferred","postponed"]],
+  [/\babandoned\b/, ["abandoned","dropped"]],
+  [/\breversed\b/, ["reversed","withdrawn"]],
+  [/\bdropping\b/, ["dropping","falling"]],
+  [/\bemptied\b/, ["emptied","cleared"]],
+  [/\bcleared\b/, ["cleared","emptied"]],
+  [/\bdropped\b/, ["dropped","fallen"]],
+  [/^BOH capacity\b/, ["BOH capacity","Capacity BOH"]],
+  [/^Capacity BOH\b/, ["Capacity BOH","BOH capacity"]],
+  [/^SSU capacity\b/, ["SSU capacity","Capacity in SSU"]],
+  [/^Capacity in SSU\b/, ["Capacity in SSU","SSU capacity"]],
+  [/^ANSW presentations\b/, ["ANSW presentations","Presentations via ANSW"]],
+  [/^Discharges\b/, ["Discharges","Discharge numbers"]],
+  [/^Discharge performance\b/, ["Discharge performance","Discharge numbers"]],
+  [/^Staffing\b/, ["Staffing","Site staffing"]],
+  [/^Site staffing\b/, ["Site staffing","Staffing"]],
+  [/^ICU capacity\b/, ["ICU capacity","Capacity in ICU"]],
+  [/^ED occupancy\b/, ["ED occupancy","Occupancy in ED"]],
+  [/^Occupancy in ED\b/, ["Occupancy in ED","ED occupancy"]],
   [/\bif required\b/, ["if required","if needed"]],
   [/\bif needed\b/, ["if needed","if required"]],
   /* No "delay times" swaps: crossed into frames like "{Sev} delays to
@@ -1287,10 +1339,10 @@ var KEY_VARIANT_SWAPS = {
   ],
   /* "by end of shift" frames can't take shift tails, so they vary here */
   "boh:exhausted_by_end": [
-    [/\bby end of shift\b/, ["by end of shift","by the end of the shift","by shift end","towards the end of the shift","by close of shift"]],
-    [/\bby the end of the shift\b/, ["by the end of the shift","by end of shift","by shift end","towards the end of the shift","by close of shift"]],
-    [/\bby shift end\b/, ["by shift end","by end of shift","by the end of the shift","towards the end of the shift","by close of shift"]],
-    [/\btowards the end of the shift\b/, ["towards the end of the shift","by end of shift","by the end of the shift","by shift end","by close of shift"]],
+    [/\bby end of shift\b/, ["by the end","towards the end","by end of shift","towards the end of the shift"]],
+    [/\bby the end of the shift\b/, ["by the end","towards the end","by end of shift","towards the end of the shift"]],
+    [/\bby shift end\b/, ["by the end","towards the end","by end of shift","towards the end of the shift"]],
+    [/\btowards the end of the shift\b/, ["by the end","towards the end","by end of shift","towards the end of the shift"]],
     [/\bexhausted\b/, ["exhausted","depleted","used up"]],
     [/\bdepleted\b/, ["depleted","exhausted","used up"]],
     [/^BOH capacity\b/, ["BOH capacity","Capacity BOH"]],
@@ -1326,7 +1378,7 @@ function nightMatch(frame){
 }
 function shiftMatch(frame){
   return phraseMatch(frame,
-    /\b(throughout the whole shift|across the whole shift|for the duration of the shift|for the entire shift|throughout the shift|across the shift|through the shift|during the shift|over the shift|all shift|this shift)\b/,
+    /\b(as the shift progressed|throughout the whole shift|across the whole shift|for the duration of the shift|for the entire shift|throughout the shift|across the shift|through the shift|during the shift|over the shift|all shift|this shift)\b/,
     SHIFT_ALTERNATIVES);
 }
 function mostShiftMatch(frame){
@@ -1357,11 +1409,12 @@ function addSwapVariants(add, frame, swaps){
 /* A tail only lands on a frame with no time phrase of its own and no
    placeholder that may carry one ({timing}, {when}, {gtgs}, {breakdown}). */
 function tailEligible(frame){
-  if(/\b(night|overnight|tomorrow|afternoon|shift)\b/i.test(frame)) return false;
-  if(/\{(timing|when|gtgs|breakdown)\}/.test(frame)) return false;
+  if(/\b(night|overnight|tomorrow|afternoon|shift|evening|today)\b/i.test(frame)) return false;
+  if(/\{(timing|when|gtgs|breakdown|byTime|timePhrase)\}/.test(frame)) return false;
+  if(/\b(by|towards) the end\b|\bby (end of shift|shift end)\b/.test(frame)) return false;
   return true;
 }
-/* Lead-ins ("This shift, …") never land on fragments that get joined
+/* Lead-ins ("Overall, …") never land on fragments that get joined
    mid-sentence, or on placeholders whose value starts capitalised. */
 function leadEligible(key, frame){
   if(/^discharges:clause:/.test(key) || key==="capped:capped") return false;
@@ -1375,12 +1428,14 @@ function leadIn(phrase, frame){
   return phrase + ", " + rest;
 }
 /* Driver phrases sit in a list after "driven by …", so they vary by
-   lead-in rather than by sentence tail. Frames that cannot take a
-   lead-in (they start with a number, "up to …" or a lead-in word)
-   vary by tail instead. Lead-ins stay in the "ongoing processing
-   delays" style, and the second tail keeps six variants per frame
-   (30 per driver). */
-function driverFrameVariants(frame){
+   lead-in rather than by sentence tail — and never by a shift tail,
+   so the drivers sentence ends cleanly ("Delays driven by limited
+   BOH capacity and some small influxes of ANSW cars."). Frames that
+   cannot take a lead-in (they start with a number, "up to …" or a
+   lead-in word) vary by an at-times / today / evening tail instead.
+   Lead-ins stay in the "ongoing processing delays" style; six
+   variants per frame keeps 30 per driver. */
+function driverFrameVariants(frame, key){
   var out = [frame];
   function add(v){ if(v && out.indexOf(v)<0) out.push(v); }
   var rest = frame.replace(/^(a|an) /, "");
@@ -1388,55 +1443,70 @@ function driverFrameVariants(frame){
     ["ongoing","persistent","continued"].forEach(function(p){
       add(p + " " + rest);
     });
-    add(frame + " this shift");
-    add(frame + " through the shift");
+    /* one tail, chosen per driver so two drivers in one sentence
+       don't both land on the same words as often */
+    var tail = /impact/i.test(frame) ? " at times"
+      : (hashStr(key || frame) % 2 ? " impacting flow" : " at times");
+    add(frame + tail);
+    add("ongoing " + rest + tail);
   } else {
-    [" this shift"," through the shift"," across the shift",
-     " during the shift"," over the shift"].forEach(function(t){ add(frame + t); });
+    [" at times"," today"," throughout the evening",
+     " across the evening"," during the evening"].forEach(function(t){ add(frame + t); });
   }
   return out;
 }
-function frameVariants(key, frame){
-  if(/^driver:/.test(key)) return driverFrameVariants(frame);
+function frameVariants(key, frame, frameIndex){
+  if(/^driver:/.test(key)) return driverFrameVariants(frame, key);
   var out = [frame];
   function add(v){ if(v && out.indexOf(v)<0) out.push(v); }
+  function addSwaps(){
+    addSwapVariants(add, frame, VARIANT_SWAPS);
+    if(KEY_VARIANT_SWAPS[key]) addSwapVariants(add, frame, KEY_VARIANT_SWAPS[key]);
+  }
   if(key==="surge:increased" || key==="surge:reduced"){
     /* the When/Where placeholders carry the time and place, so these
        vary by subject instead of by tail */
     if(/^SURGE\b/.test(frame)) add("Site " + frame);
-  } else {
-    var sitePhrase = phraseMatch(frame,
-      /\b(across site|site-wide|across the site|throughout site)\b/,
-      SITE_ALTERNATIVES);
-    var phrase = nightMatch(frame) || shiftMatch(frame) ||
-                 mostShiftMatch(frame) || afternoonMatch(frame);
-    var atTimes = key==="answ:influxes_at_times"
-      ? phraseMatch(frame, /\bat times\b/, AT_TIMES_ALTERNATIVES) : null;
-    if(atTimes){
-      addPhraseVariants(add, frame, atTimes);
-    } else if(phrase){
-      addPhraseVariants(add, frame, phrase);
-    } else if(!sitePhrase && tailEligible(frame)){
-      var lead = leadEligible(key, frame);
-      if(/throughout$/.test(frame)){
-        add(frame + " this shift");
-        if(lead) add(leadIn("This shift", frame));
-      } else {
-        add(frame + " this shift");
-        if(lead) add(leadIn("This shift", frame));
-        add(frame + " through the shift");
-        if(lead) add(leadIn("Through the shift", frame));
-        add(frame + " across the shift");
-        if(lead) add(leadIn("Across the shift", frame));
-        add(frame + " during the shift");
-        add(frame + " over the shift");
-        add(frame + " all shift");
-      }
-    }
-    addPhraseVariants(add, frame, sitePhrase);
+    addSwaps();
+    return out;
   }
-  addSwapVariants(add, frame, VARIANT_SWAPS);
-  if(KEY_VARIANT_SWAPS[key]) addSwapVariants(add, frame, KEY_VARIANT_SWAPS[key]);
+  var sitePhrase = phraseMatch(frame,
+    /\b(across site|site-wide|across the site|throughout site)\b/,
+    SITE_ALTERNATIVES);
+  var phrase = nightMatch(frame) || shiftMatch(frame) ||
+               mostShiftMatch(frame) || afternoonMatch(frame);
+  var atTimes = key==="answ:influxes_at_times"
+    ? phraseMatch(frame, /\bat times\b/, AT_TIMES_ALTERNATIVES) : null;
+  if(atTimes || phrase || sitePhrase){
+    /* the frame already carries a time/site phrase: cross its
+       synonyms (shift phrases mostly drop out — see
+       SHIFT_ALTERNATIVES), then word swaps */
+    if(atTimes) addPhraseVariants(add, frame, atTimes);
+    else if(phrase) addPhraseVariants(add, frame, phrase);
+    if(sitePhrase && !atTimes) addPhraseVariants(add, frame, sitePhrase);
+    addSwaps();
+    return out;
+  }
+  /* Clean frame: vary by word swaps first, then rotated lead-ins
+     and evening / today tails. No shift tail is added — "shift"
+     only appears where a frame itself states it as the picked fact
+     (Q1 timing, good all shift, exhausted by end of shift). */
+  addSwaps();
+  var idx = (frameIndex || 0) + hashStr(key);
+  var leads = ["Overall","On the whole","In general"];
+  var lead = leadEligible(key, frame) &&
+             !/^(Overall|On the whole|In general)\b/.test(frame);
+  var tail = tailEligible(frame);
+  var eveningTail = [" throughout the evening"," across the evening",
+                     " during the evening"," this evening"][idx % 4];
+  if(tail) add(/throughout$/.test(frame) ? frame + " the evening"
+                                         : frame + eveningTail);
+  if(tail) add(frame + " today");
+  if(lead) add(leadIn(leads[idx % 3], frame));
+  if(tail) add(frame + " at present");
+  if(lead) add(leadIn(leads[(idx + 1) % 3], frame));
+  if(tail) add(frame + " currently");
+  if(lead) add(leadIn(leads[(idx + 2) % 3], frame));
   return out;
 }
 /* Small joining components stay as written — the sentence around them
@@ -1457,7 +1527,7 @@ function isComponentKey(key){
 }
 function expandVariants(key, arr){
   if(!arr || arr.length<=1 || isComponentKey(key)) return arr;
-  var perFrame = arr.map(function(frame){ return frameVariants(key, frame); });
+  var perFrame = arr.map(function(frame, i){ return frameVariants(key, frame, i); });
   var rounds = 0;
   perFrame.forEach(function(v){ if(v.length>rounds) rounds = v.length; });
   var out = [], seen = {};
@@ -1639,18 +1709,16 @@ function flowSentence(site){
        : scattered ? ", scattered" : onOff ? ", on and off" : "");
   } else if(scattered && onOff){
     whenSuffix = ", " + vp(site,"flow:when:scattered_on_off",
-      ["scattered on and off throughout the shift",
-       "scattered on and off across the shift",
-       "scattered, on and off through the shift",
-       "on and off, scattered throughout the shift"]);
+      ["scattered on and off","scattered on and off at times",
+       "scattered, on and off","on and off, scattered throughout the evening"]);
   } else if(scattered){
     whenSuffix = ", " + vp(site,"flow:when:scattered",
-      ["scattered throughout the shift","scattered across the shift",
-       "scattered through the shift","scattered on and off throughout the shift"]);
+      ["scattered","scattered at times",
+       "scattered across the evening","scattered on and off"]);
   } else if(onOff){
     whenSuffix = ", " + vp(site,"flow:when:on_off",
-      ["on and off throughout the shift","on and off across the shift",
-       "intermittently throughout the shift","on and off through the shift"]);
+      ["on and off","on and off at times",
+       "intermittently","on and off across the evening"]);
   }
   var whenPresent = !!whenSuffix;
 
@@ -1715,7 +1783,7 @@ function flowSentence(site){
       "Initially good flow, then {delays} from {time}",
       "Strong flow initially, with {delays} from {time}",
       "Flow commenced well, with {delays} from {time}",
-      "Good flow to start the shift, followed by {delays} from {time}",
+      "Good flow to start, followed by {delays} from {time}",
       "Early flow was good, with {delays} from {time}",
       "Good initial flow before {delays} set in from {time}",
       "Flow was initially consistent, with {delays} from {time}",
@@ -1733,7 +1801,7 @@ function flowSentence(site){
       "Good early flow, followed by {delays} from {time}",
       "Flow commenced consistently, with {delays} from {time}",
       "Strong flow early, with {delays} from {time}",
-      "Good flow in the early part of the shift, with {delays} from {time}",
+      "Good flow early on, with {delays} from {time}",
       "Flow was steady early before {delays} set in from {time}",
       "Consistent early flow, then {delays} from {time}",
       "Good flow to begin the shift, with {delays} from {time}",
@@ -1939,7 +2007,7 @@ function flowSentence(site){
   function tocHas(id){ return tocPicks.indexOf(id)>=0; }
   var tocClause = "", tocSentences = [];
   if(tocHas("toc_100")){
-    var tocSuffix = (whenPresent || has("good_initially")) ? "" : " throughout the shift";
+    var tocSuffix = ""; /* no shift tail: Q1 timing already scopes it */
     tocClause = vp(site,"flow:toc:100",[
       "TOC maintained at 100%" + tocSuffix, "TOC at 100%" + tocSuffix,
       "100% TOC maintained" + tocSuffix, "TOC held at 100%" + tocSuffix,
@@ -1976,9 +2044,9 @@ function flowSentence(site){
   }
   if(tocHas("first_breach"))
     tocClause = (tocClause ? tocClause + ", " : "") + vp(site,"flow:toc:first_breach",
-      ["first TOC breach this shift","first TOC breach of the shift","initial TOC breach this shift",
-       "first breach of TOC this shift","TOC breached for the first time this shift",
-       "first TOC breach recorded this shift"]);
+      ["first TOC breach","first TOC breach of the shift","initial TOC breach",
+       "first breach of TOC","TOC breached for the first time",
+       "first TOC breach recorded"]);
   if(tocHas("longest_toc") && trim(iv(flow,"longest_toc","duration"))){
     var ltd = trim(iv(flow,"longest_toc","duration"));
     tocClause = (tocClause ? tocClause + ", " : "") + vp(site,"flow:toc:longest",
@@ -2026,11 +2094,11 @@ function flowSentence(site){
     tocSentences.forEach(function(t){ out.push(sentence(t)); });
   }
   if(goodBoh) out.push(vt(site,"flow:good_boh",[
-    "Good BOH capacity throughout the shift","BOH capacity remained good throughout the shift",
-    "Good capacity BOH across the shift","BOH capacity was good all shift",
-    "Strong BOH capacity throughout the shift","Good BOH capacity maintained across the shift",
-    "Capacity BOH remained good for the duration of the shift","Good BOH capacity all shift",
-    "BOH capacity held up well throughout the shift","Consistent good BOH capacity across the shift"]));
+    "Good BOH capacity","BOH capacity remained good",
+    "Good capacity BOH","BOH capacity was good all shift",
+    "Strong BOH capacity","Good BOH capacity maintained",
+    "Capacity BOH remained good","Good BOH capacity throughout the evening",
+    "BOH capacity held up well","Consistent good BOH capacity"]));
   return out;
 }
 
@@ -2068,26 +2136,27 @@ var ANSW_TEMPLATES = {
   high_influx:["High influxes of ANSW presentations{nums}","High ANSW influxes{nums}",
     "Heavy influxes of ambulance presentations{nums}","Surges in ANSW presentations{nums}",
     "High volumes of ANSW arrivals{nums}","Frequent ANSW influxes{nums}",
-    "ANSW presentations arriving in high influxes{nums}","Strong ANSW influxes across the shift{nums}",
+    "ANSW presentations arriving in high influxes{nums}","Strong ANSW influxes{nums}",
     "High ambulance influxes{nums}","Waves of ANSW presentations{nums}"]
 };
 /* Low presentations / influxes at times: fragments (no full stop) so the
    pair can join as one "…, however …" sentence; alone, sentence()
-   stands each up. Every frame carries a shift or at-times phrase, so
-   expansion crosses those synonyms instead of adding lead-ins/tails
-   that would break the join. 10 frames each expand past 30 phrasings.
-   ANSW stays ANSW in every phrasing. */
+   stands each up. Low frames are clean (a lead-in still reads fine at
+   the head of the joined sentence, tails land before ", however");
+   influx frames all carry at-times, whose synonyms expansion crosses
+   instead of adding lead-ins that would break the join. 10 frames
+   each expand past 30 phrasings. ANSW stays ANSW in every phrasing. */
 var ANSW_LOW_FRAMES = [
-  "Low ANSW presentations throughout the shift{below}",
-  "ANSW presentations low throughout the shift{below}",
-  "Low levels of ANSW presentations throughout the shift{below}",
-  "ANSW presentation numbers low throughout the shift{below}",
-  "Presentations via ANSW low throughout the shift{below}",
-  "Low ANSW presentation numbers throughout the shift{below}",
-  "ANSW presentations remained low throughout the shift{below}",
-  "Low ANSW demand throughout the shift{below}",
-  "ANSW demand low throughout the shift{below}",
-  "Overall low ANSW presentations throughout the shift{below}"];
+  "Low ANSW presentations{below}",
+  "ANSW presentations low{below}",
+  "Low levels of ANSW presentations{below}",
+  "ANSW presentation numbers low{below}",
+  "Presentations via ANSW low{below}",
+  "Low ANSW presentation numbers{below}",
+  "ANSW presentations remained low{below}",
+  "Low ANSW demand throughout the evening{below}",
+  "ANSW demand low{below}",
+  "Overall low ANSW presentations{below}"];
 var ANSW_INFLUX_FRAMES = [
   "Influxes of ANSW cars at times{thr}",
   "ANSW cars arriving in influxes at times{thr}",
@@ -2098,7 +2167,7 @@ var ANSW_INFLUX_FRAMES = [
   "Bursts of ANSW arrivals at times{thr}",
   "ANSW cars presenting in influxes at times{thr}",
   "Influxes of ANSW arrivals at times{thr}",
-  "Influxes of ANSW cars throughout the shift{thr}"];
+  "Influxes of ANSW cars seen at times{thr}"];
 /* Matrix adjustment purpose, by threshold direction: down limits the
    ANSW volume that can arrive so site can get on top of delays; up
    takes more ANSW arrivals to support the other site ({other}).
@@ -2231,46 +2300,46 @@ var SSU_TEMPLATES = {
     "Strong utilisation of SSU, clearing the main department and avoiding use of acute beds",
     "SSU strongly utilised to clear the main department and free acute beds for sicker patients",
     "Strong SSU use supporting flow out of the main department and preserving acute beds for sicker patients",
-    "Strong utilisation of SSU throughout the shift, helping clear ED and freeing acute capacity for sicker patients",
-    "SSU utilised strongly across the shift, clearing the main department and avoiding acute bed use",
+    "Strong utilisation of SSU, helping clear ED and freeing acute capacity for sicker patients",
+    "SSU utilised strongly, clearing the main department and avoiding acute bed use",
     "Strong SSU utilisation generating flow through ED and freeing acute beds for sicker patients",
     "SSU strongly utilised, supporting clear-out of the main department and keeping acute beds for sicker patients",
     "Strong use of SSU to clear the main department, avoiding utilisation of acute beds where possible",
     "Strong SSU utilisation this shift, helping clear the main department and freeing acute beds"],
-  consistent_use:["Consistent utilisation of SSU throughout the shift","SSU utilised consistently across the shift",
-    "Consistent SSU use supported flow through ED","SSU used consistently throughout the shift",
-    "Consistent use of SSU across the shift","SSU utilisation consistent throughout",
-    "Steady utilisation of SSU across the shift","SSU consistently utilised to support flow",
+  consistent_use:["Consistent utilisation of SSU","SSU utilised consistently",
+    "Consistent SSU use supported flow through ED","SSU used consistently",
+    "Consistent use of SSU","SSU utilisation consistent throughout",
+    "Steady utilisation of SSU","SSU consistently utilised to support flow",
     "Consistent SSU utilisation maintained","SSU use consistent throughout the shift"],
   /* capacity all shift = SSU could have been utilised further */
   capacity_throughout:["SSU capacity throughout the shift, could have been utilised further",
-    "Capacity in SSU throughout the shift, with scope to utilise further",
+    "Capacity in SSU, with scope to utilise further",
     "SSU held capacity all shift and could have been used further",
-    "SSU capacity available throughout the shift — further utilisation was possible",
-    "Ongoing SSU capacity across the shift, could have been utilised more",
-    "SSU capacity maintained throughout the shift, with room to utilise further",
-    "Capacity remained in SSU throughout the shift and could have been utilised further",
-    "SSU capacity present throughout the shift, with further utilisation possible",
-    "SSU beds available throughout the shift, could have been utilised further",
-    "SSU capacity sustained across the shift, with opportunity to utilise further"],
+    "SSU capacity available — further utilisation was possible",
+    "Ongoing SSU capacity, could have been utilised more",
+    "SSU capacity maintained, with room to utilise further",
+    "Capacity remained in SSU and could have been utilised further",
+    "SSU capacity present, with further utilisation possible",
+    "SSU beds available, could have been utilised further",
+    "SSU capacity sustained across the evening, with opportunity to utilise further"],
   /* {nb} is "multiple NB" blank, or the typed count ("4 NB") */
-  high_demand:["High demand for SSU with {nb} awaiting capacity at times throughout the shift",
-    "High SSU demand throughout the shift, with {nb} awaiting capacity at times",
-    "Strong demand for SSU across the shift, {nb} awaiting capacity at times",
-    "SSU in high demand throughout the shift, with {nb} waiting for capacity at times",
-    "High demand on SSU, with {nb} awaiting capacity at times across the shift",
-    "Demand for SSU high throughout the shift, with {nb} awaiting beds at times",
+  high_demand:["High demand for SSU with {nb} awaiting capacity at times",
+    "High SSU demand, with {nb} awaiting capacity at times",
+    "Strong demand for SSU, {nb} awaiting capacity at times",
+    "SSU in high demand, with {nb} waiting for capacity at times",
+    "High demand on SSU, with {nb} awaiting capacity at times",
+    "Demand for SSU high, with {nb} awaiting beds at times",
     "High SSU demand, {nb} awaiting capacity at times throughout the shift",
-    "SSU demand remained high across the shift with {nb} awaiting capacity at times",
-    "High demand for SSU beds throughout the shift, with {nb} awaiting capacity at times",
-    "Sustained high demand for SSU across the shift, with {nb} awaiting capacity at times"],
+    "SSU demand remained high with {nb} awaiting capacity at times",
+    "High demand for SSU beds, with {nb} awaiting capacity at times",
+    "Sustained high demand for SSU, with {nb} awaiting capacity at times"],
   good_capacity:["Good SSU capacity available","Good capacity in SSU","SSU capacity good",
     "Good SSU capacity maintained","Capacity in SSU remained good","SSU holding good capacity",
     "Good capacity available in SSU","SSU capacity remained good","Healthy SSU capacity available",
     "Good SSU capacity across the shift"],
   some_capacity:["Some SSU capacity heading into the night","Some capacity in SSU into the night",
     "SSU holding some capacity overnight","Some SSU capacity remaining for the night",
-    "Capacity in SSU heading into night shift","SSU capacity available heading into the night",
+    "Capacity in SSU heading into the night","SSU capacity available heading into the night",
     "Some capacity remains in SSU overnight","SSU with some capacity into the night",
     "Some SSU beds remaining overnight","Some SSU beds available overnight"],
   swing:["Strong utilisation of SSU and its swing beds","SSU and swing beds strongly utilised",
@@ -2295,7 +2364,7 @@ var SSU_TEMPLATES = {
     "SSU dropped to {count} patients{byTime}"],
   direct_offloads:["Multiple direct offloads to SSU to improve offload times",
     "Direct offloads to SSU utilised to support offload times",
-    "Multiple patients offloaded directly to SSU","Direct SSU offloads used throughout the shift",
+    "Multiple patients offloaded directly to SSU","Direct SSU offloads used",
     "Offloads directed straight to SSU where possible","Several direct offloads into SSU",
     "Direct offload pathway to SSU well utilised","Patients offloaded directly to SSU to aid flow"],
   /* {atCount} is " at 16 patients" when typed, blank otherwise */
@@ -2317,10 +2386,10 @@ var SSU_TEMPLATES = {
     "SSU around {count} patients most of the afternoon, utilisation difficult",
     "SSU utilisation limited, numbers sitting around {count} through the afternoon",
     "SSU remained around {count} most of the afternoon and difficult to use"],
-  under_used:["SSU under-utilised this shift","SSU under-used across the shift",
-    "Utilisation of SSU limited this shift","SSU not well utilised this shift",
-    "Low utilisation of SSU across the shift","SSU use below capacity this shift",
-    "SSU under-utilisation noted","Limited use made of SSU this shift"],
+  under_used:["SSU under-utilised","SSU under-used",
+    "Utilisation of SSU limited","SSU not well utilised this shift",
+    "Low utilisation of SSU","SSU use below capacity",
+    "SSU under-utilisation noted","Limited use made of SSU"],
   surge_overnight:["Ability to flex into SSU SURGE overnight if demand requires",
     "SSU SURGE available to flex into overnight if required",
     "Option to flex SSU SURGE overnight should demand require",
@@ -2331,7 +2400,7 @@ var SSU_TEMPLATES = {
     "Flex into SSU SURGE possible overnight if required"],
   backfill:["Encouraged ED to backfill SSU where possible","ED encouraged to backfill SSU as able",
     "Backfill of SSU encouraged where possible","ED prompted to backfill SSU beds where possible",
-    "SSU backfill encouraged throughout the shift","Encouragement for ED to backfill SSU where able",
+    "SSU backfill encouraged","Encouragement for ED to backfill SSU where able",
     "ED asked to backfill SSU where possible","Backfilling SSU encouraged to support flow"],
   tbs_clearout:["Good clear-out in ED, reducing the TBS list from {from} to {to}",
     "ED clear-out reduced TBS list from {from} to {to}",
@@ -2376,16 +2445,16 @@ function ssuSentences(site){
 }
 
 var BOH_TEMPLATES = {
-  good:["Good BOH capacity throughout the shift","BOH capacity remained good throughout the shift",
-    "Good capacity BOH across the shift","BOH capacity was good all shift",
-    "Strong BOH capacity throughout the shift","Good BOH capacity maintained across the shift",
-    "Capacity BOH remained good for the duration of the shift","Good BOH capacity all shift",
-    "BOH capacity held up well throughout the shift","Consistent good BOH capacity across the shift"],
-  improving:["BOH capacity improving throughout the shift","Capacity BOH improving across the shift",
-    "BOH capacity improved throughout the shift","Improving BOH capacity throughout the shift",
-    "BOH beds improving throughout the shift","Capacity BOH lifted throughout the shift",
-    "BOH capacity steadily improving across the shift","Improvement in BOH capacity throughout the shift",
-    "BOH capacity improving as the shift progressed","Capacity BOH improving through the shift"],
+  good:["Good BOH capacity","BOH capacity remained good",
+    "Good capacity BOH","BOH capacity was good all shift",
+    "Strong BOH capacity","Good BOH capacity maintained",
+    "Capacity BOH remained good","Good BOH capacity throughout the evening",
+    "BOH capacity held up well","Consistent good BOH capacity"],
+  improving:["BOH capacity improving","Capacity BOH improving",
+    "BOH capacity improved","Improving BOH capacity",
+    "BOH beds improving","Capacity BOH lifted",
+    "BOH capacity steadily improving","Improvement in BOH capacity",
+    "BOH capacity improving as the evening progressed","Capacity BOH improving through the evening"],
   support_flow:["BOH capacity able to support flow out of ED following sign-offs",
     "Capacity BOH supported flow out of ED after sign-offs",
     "BOH beds available to support ED flow following sign-offs",
@@ -2394,20 +2463,20 @@ var BOH_TEMPLATES = {
     "Ready BOH capacity supported movement out of ED after sign-offs",
     "BOH able to receive from ED following sign-offs","Capacity BOH kept pace with ED flow after sign-offs",
     "BOH capacity supported ED outflow following sign-offs","Sign-offs followed by BOH capacity to support flow"],
-  ready_beds:["Consistent ready beds for acute pods available throughout the shift",
-    "Ready beds consistently available for acute pods across the shift",
+  ready_beds:["Consistent ready beds for acute pods available",
+    "Ready beds consistently available for acute pods",
     "Acute pods supported by consistent ready beds throughout",
-    "Ready bed availability consistent throughout the shift",
+    "Ready bed availability consistent",
     "Consistent supply of ready beds for acute pods","Ready beds available for acute pods all shift",
-    "Steady ready beds for acute pods throughout the shift","Ready beds maintained for acute pod demand across the shift"],
-  trickle:["Constant trickle of BOH beds coming up throughout the shift",
-    "BOH beds coming up in a constant trickle throughout the shift",
+    "Steady ready beds for acute pods","Ready beds maintained for acute pod demand"],
+  trickle:["Constant trickle of BOH beds coming up",
+    "BOH beds coming up in a constant trickle",
     "Constant trickle of beds BOH supporting flow out of ED",
-    "Steady trickle of BOH beds becoming available across the shift",
-    "Trickle of BOH beds maintained throughout the shift",
-    "BOH beds trickling through throughout the shift supporting ED flow",
+    "Steady trickle of BOH beds becoming available",
+    "Trickle of BOH beds maintained",
+    "BOH beds trickling through supporting ED flow",
     "Constant trickle of ready BOH beds available to support flow out of ED",
-    "Ongoing trickle of BOH beds coming up across the shift",
+    "Ongoing trickle of BOH beds coming up",
     "Beds coming up BOH in a constant trickle supporting ED outflow",
     "Ready BOH beds trickling through throughout the shift"],
   pods_empty:["Often multiple acute pod beds available and able to support offloads",
@@ -2416,17 +2485,17 @@ var BOH_TEMPLATES = {
     "Regular availability of acute pod beds supported offloads",
     "Acute pod capacity frequently available for offloads","Often spare acute pod beds to support ambulance offloads",
     "Multiple empty acute pod beds at times supporting offloads","Acute pods well placed to support offloads with beds available"],
-  good_all_areas:["Good acute, SSU and resus capacity for the majority of the shift",
-    "Acute, SSU and resus capacity good for most of the shift",
-    "Good capacity across acute, SSU and resus for the majority of shift",
-    "Capacity remained good in acute, SSU and resus most of the shift",
-    "Strong acute, SSU and resus capacity for much of the shift",
-    "Good capacity in all areas — acute, SSU and resus — majority of shift",
-    "Acute, SSU and resus all holding good capacity most of the shift",
-    "Majority of shift with good acute, SSU and resus capacity",
-    "Good capacity across acute, SSU and resus for most of the shift",
-    "Acute, SSU and resus capacity remained good for the majority of the shift",
-    "Good acute, SSU and resus capacity for much of the shift"],
+  good_all_areas:["Good acute, SSU and resus capacity for the majority of the time",
+    "Acute, SSU and resus capacity good for most of the time",
+    "Good capacity across acute, SSU and resus for the majority of the evening",
+    "Capacity remained good in acute, SSU and resus most of the time",
+    "Strong acute, SSU and resus capacity for much of the time",
+    "Good capacity in all areas — acute, SSU and resus — most of the time",
+    "Acute, SSU and resus all holding good capacity most of the evening",
+    "Good acute, SSU and resus capacity for most of the shift",
+    "Good capacity across acute, SSU and resus for most of the time",
+    "Acute, SSU and resus capacity remained good for the majority of the time",
+    "Good acute, SSU and resus capacity for much of the evening"],
   limited:["Limited BOH capacity","BOH capacity limited, impacting flow out of ED",
     "Limited capacity BOH to support ED outflow","Capacity BOH restricted, limiting flow out of ED",
     "BOH beds limited for ED flow","Limited BOH beds available to receive from ED",
@@ -2435,15 +2504,15 @@ var BOH_TEMPLATES = {
     "Few BOH beds available to support flow out of ED",
     "BOH capacity remained limited throughout the shift"],
   exhausted_by_end:["BOH capacity exhausted by end of shift",
-    "Capacity BOH exhausted by the end of the shift",
+    "Capacity BOH exhausted by the end",
     "BOH beds exhausted by shift end",
-    "BOH capacity depleted towards the end of the shift",
-    "Exhausted BOH capacity by end of shift",
+    "BOH capacity depleted towards the end",
+    "Exhausted BOH capacity by the end",
     "BOH capacity used up by the end of the shift",
-    "Capacity BOH depleted by shift end",
-    "BOH beds depleted by end of shift",
-    "BOH capacity exhausted towards the end of the shift",
-    "No BOH capacity remaining by end of shift"],
+    "Capacity BOH depleted by the end",
+    "BOH beds depleted by the end",
+    "BOH capacity exhausted towards the end",
+    "No BOH capacity remaining by the end"],
   /* when SURGE Opened/Flexed/Increased is also picked, generation swaps
      in the very-tight-only pool below so SURGE opening isn't said twice */
   tight_surge:["BOH very tight, additional SURGE beds opened for ongoing demand",
@@ -2451,7 +2520,7 @@ var BOH_TEMPLATES = {
     "Very tight BOH capacity, extra SURGE beds opened to support ongoing demand",
     "BOH beds very tight, additional SURGE opened for ongoing demand",
     "Capacity BOH very tight — additional SURGE beds opened for demand",
-    "BOH very tight throughout the shift, additional SURGE beds opened for ongoing demand",
+    "BOH very tight this evening, additional SURGE beds opened for ongoing demand",
     "Very tight BOH, further SURGE beds opened to meet ongoing demand",
     "BOH capacity tight, additional SURGE beds opened supporting ongoing demand",
     "Additional SURGE beds opened for ongoing demand with BOH very tight",
@@ -2467,17 +2536,17 @@ var BOH_TEMPLATES = {
     "Capacity BOH tightened significantly from {time}","BOH beds became very tight from {time}",
     "From {time}, BOH capacity very tight","BOH capacity tightened from {time}",
     "Very tight BOH capacity from {time}","BOH capacity under pressure from {time}"],
-  limited_night:["Limited BOH capacity heading into the night","BOH capacity limited into night shift",
+  limited_night:["Limited BOH capacity heading into the night","BOH capacity limited overnight",
     "Limited capacity BOH overnight","BOH beds limited heading into the night",
-    "Capacity BOH tight heading into night shift","Limited BOH capacity for the night ahead",
+    "Capacity BOH tight heading into the night","Limited BOH capacity for the night ahead",
     "BOH capacity remains limited overnight","Few BOH beds heading into the night",
-    "Limited BOH capacity going into night shift","BOH capacity constrained heading into the night"],
-  minimal_net:["Minimal NET capacity heading into the night","NET capacity minimal into night shift",
+    "Limited BOH capacity going into the night","BOH capacity constrained heading into the night"],
+  minimal_net:["Minimal NET capacity heading into the night","NET capacity minimal overnight",
     "Minimal NET beds overnight","NET capacity very limited heading into the night",
     "Little NET capacity for the night ahead","Minimal NET capacity remaining overnight",
-    "NET beds minimal heading into night shift","Very limited NET capacity overnight"],
+    "NET beds minimal heading into the night","Very limited NET capacity overnight"],
   some_net:["Some NET capacity overnight","Some NET beds available overnight",
-    "NET capacity available heading into the night","Some NET capacity heading into night shift",
+    "NET capacity available heading into the night","Some NET capacity heading into the night",
     "NET beds available overnight","Capacity in NET overnight","Some NET capacity remains for the night",
     "NET capacity present overnight"],
   exhausted:["BOH capacity exhausted","Capacity BOH exhausted","BOH beds exhausted",
@@ -2574,10 +2643,10 @@ var DISCHARGE_PHRASES = {
   close:["tracking close to discharge targets","close to discharge targets","nearing discharge targets","tracking near target","close to target"],
   short_close:["tracking short but close to targets","short but close to discharge targets","just short of targets","tracking just short of target","slightly short of discharge targets"],
   on_track_exceed:["on track to exceed discharge targets","tracking to exceed discharge targets","on course to exceed targets","set to exceed discharge targets","tracking above target trajectory"],
-  improved_exceeding:["improved from tracking short to exceeding targets","recovered from short to exceeding targets","improved through the shift to exceed targets","lifted from tracking short to above target","turned around from short to exceeding"],
-  improved:["improved throughout the shift","improving across the shift","lifted throughout the shift","improved as the shift progressed","strengthened throughout the shift"],
-  strong:["strong across site","strong site-wide","performing strongly across site","strong throughout the shift","robust across site"],
-  low:["low across site","low site-wide","poor across site","low throughout the shift","weak across site"],
+  improved_exceeding:["improved from tracking short to exceeding targets","recovered from short to exceeding targets","improved to exceed targets","lifted from tracking short to above target","turned around from short to exceeding"],
+  improved:["improved","improving","lifted","improved as the evening progressed","strengthened"],
+  strong:["strong across site","strong site-wide","performing strongly across site","strong","robust across site"],
+  low:["low across site","low site-wide","poor across site","low","weak across site"],
   dropped_off:["initially tracking to exceed, but dropped off","started tracking to exceed before dropping off","early tracking above target, then dropped off","initially strong before falling away","tracking to exceed early, dropping off later"],
   late_exceeding:["late, but exceeding target","late to target, now exceeding","delayed but exceeding target","late discharges, targets now exceeded","slow start, now exceeding target"]
 };
@@ -2622,12 +2691,12 @@ var DISCHARGE_SITE_TEMPLATES = {
     "Site discharges lifted from short to above target{extra}",
     "Discharges turned around from short to exceeding{extra}",
     "Improved discharge performance, now exceeding targets{extra}",
-    "Site discharges improved through the shift to exceed target{extra}"],
-  improved:["Discharge performance improved throughout the shift{extra}",
-    "Discharges improved across the shift{extra}","Site discharge performance lifted throughout the shift{extra}",
-    "Discharges improving as the shift progressed{extra}","Improved discharges across site{extra}",
-    "Discharge numbers strengthened throughout the shift{extra}","Site discharges improved steadily{extra}",
-    "Discharges picked up throughout the shift{extra}"],
+    "Site discharges improved across the evening to exceed target{extra}"],
+  improved:["Discharge performance improved{extra}",
+    "Discharges improved across the shift{extra}","Site discharge performance lifted{extra}",
+    "Discharges improving as the evening progressed{extra}","Improved discharges across site{extra}",
+    "Discharge numbers strengthened{extra}","Site discharges improved steadily{extra}",
+    "Discharges picked up{extra}"],
   strong:["Strong discharge performance across site{extra}","Strong discharges across site{extra}",
     "Discharge performance strong site-wide{extra}","Strong site discharge performance{extra}",
     "Discharges strong throughout the shift{extra}","Robust discharge performance across site{extra}",
@@ -3098,25 +3167,25 @@ function surgeAndCappedSentences(site){
 }
 
 var STAFFING_TEMPLATES = {
-  even:["Site staffed evenly for night shift","Staffing even for night shift","Site staffing even overnight",
-    "Even staffing across site for the night","Staffing balanced for night shift","Site evenly staffed overnight",
-    "Night shift staffing even across site","Staffing at even levels for the night",
+  even:["Site staffed evenly overnight","Staffing even for night shift","Site staffing even overnight",
+    "Even staffing across site for the night","Staffing balanced for the night","Site evenly staffed overnight",
+    "Night staffing even across site","Staffing at even levels for the night",
     "Site staffed to even levels overnight","Even site staffing heading into the night"],
   improved_even:["Staffing improved to even for night shift","Staffing recovered to even overnight",
     "Site staffing improved to even for the night","Staffing now even following improvement",
-    "Improved staffing, now even for night shift","Staffing lifted to even overnight",
+    "Improved staffing, now even overnight","Staffing lifted to even overnight",
     "Site staffing back to even for the night","Staffing improved, reaching even levels overnight",
-    "Night staffing improved to even","Staffing now balanced for night shift following improvement"],
+    "Night staffing improved to even","Staffing now balanced following improvement overnight"],
   remains_even:["Staffing remains even for night shift","Site staffing remains even overnight",
-    "Staffing still even for the night","Even staffing maintained for night shift",
+    "Staffing still even for the night","Even staffing maintained overnight",
     "Site remains evenly staffed overnight","Staffing continues even into the night",
-    "Night shift staffing remains balanced","Staffing held even for night shift",
+    "Night staffing remains balanced","Staffing held even overnight",
     "Site staffing still balanced overnight","Even site staffing remains for the night"],
   improved:["Staffing improved for night shift","Site staffing improved overnight",
-    "Improved staffing heading into the night","Staffing lifted for night shift",
+    "Improved staffing heading into the night","Staffing lifted overnight",
     "Night staffing improved across site","Staffing position improved overnight",
-    "Site staffing in a better position for the night","Staffing recovered somewhat for night shift",
-    "Improved site staffing overnight","Staffing improved heading into night shift"],
+    "Site staffing in a better position for the night","Staffing recovered somewhat overnight",
+    "Improved site staffing overnight","Staffing improved heading into the night"],
   improved_to:["Staffing improved to {total}{breakdown} overnight",
     "Site staffing improved to {total}{breakdown} for the night",
     "Staffing lifted to {total}{breakdown} overnight",
@@ -3138,7 +3207,7 @@ var STAFFING_TEMPLATES = {
     "Staffing challenging for night shift at {total}{breakdown}",
     "Overnight staffing remains challenging at {total}{breakdown}"],
   remains_short:["Staffing remains short on night shift","Site staffing remains short overnight",
-    "Staffing still short for the night","Short staffing continues into night shift",
+    "Staffing still short for the night","Short staffing continues into the night",
     "Site remains short staffed overnight","Staffing shortfalls remain overnight",
     "Night staffing remains below requirements","Staffing continues short across site overnight",
     "Site staffing still under overnight","Short site staffing heading into the night"],
@@ -3160,7 +3229,7 @@ var STAFFING_TEMPLATES = {
   skill_mix:["Skill-mix challenges overnight","Skill-mix issues heading into the night",
     "Challenging skill mix overnight","Skill-mix constraints for night shift",
     "Overnight skill-mix difficulties","Skill mix remains challenging overnight",
-    "Skill-mix challenges for night shift","Skill mix challenging heading into the night"],
+    "Skill-mix challenges overnight","Skill mix challenging heading into the night"],
   icu_deployed:["ICU staff deployed to ED to support SURGE","ICU staff redeployed to ED supporting SURGE",
     "ICU nursing staff deployed into ED for SURGE support","ED supported by ICU staff deployed for SURGE",
     "ICU staff moved to ED to support SURGE capacity","Deployment of ICU staff to ED to support SURGE"],
@@ -3246,16 +3315,17 @@ var EXTRA_TEMPLATES = {
   icu_capacity:["ICU capacity {detail}","ICU capacity sitting at {detail}",
     "ICU numbers {detail}","Capacity in ICU {detail}","ICU occupancy {detail}",
     "ICU capacity reported {detail}"],
-  icu_available:["ICU capacity available all shift","ICU capacity remained available throughout the shift",
-    "Capacity available in ICU all shift","ICU beds available across the shift",
-    "ICU capacity available throughout","Available ICU capacity maintained all shift"],
+  icu_available:["ICU capacity available all shift","ICU capacity remained available",
+    "Capacity available in ICU","ICU beds available",
+    "ICU capacity available throughout","Available ICU capacity maintained"],
   stemi:["STEMI capacity available","STEMI bed capacity available","Capacity available for STEMI",
     "STEMI capacity remained available","Available STEMI capacity","STEMI bed available"],
   code_yellow:["Code Yellow continues","Code Yellow ongoing","Code Yellow remains in place",
     "Continued Code Yellow","Code Yellow still active","Site remains in Code Yellow"],
   code_stood_down:["Code {which} stood down{timePhrase}","Code {which} de-escalated{timePhrase}",
     "Standing down of Code {which}{timePhrase}","Code {which} resolved and stood down{timePhrase}",
-    "Code {which} ceased{timePhrase}","Code {which} formally stood down{timePhrase}"],
+    "Code {which} ceased{timePhrase}","Code {which} formally stood down{timePhrase}",
+    "De-escalation of Code {which} completed{timePhrase}","Code {which} no longer in place{timePhrase}"],
   huddle:["Huddle held with ED medical team and site execs",
     "Huddle conducted with ED medical team and site executives",
     "Site huddle held with ED medical team and execs",
